@@ -1,6 +1,11 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Path, Query
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
+from app.exception.base import BaseExceptionResponse
+from app.exception.item import ItemDontFindException
+from app.logging.base import botlog
 from app.service.item import ItemService
 from app.validate.api.base import QueryBody
 from app.validate.api.item import (
@@ -9,6 +14,7 @@ from app.validate.api.item import (
     AnswerItems,
     ItemInfo,
     QueryItemChange,
+    QueryItemTransfer,
 )
 
 
@@ -19,30 +25,57 @@ item_router = APIRouter(
 )
 
 
-@item_router.post('/give', response_model=AnswerItemChange)
-async def item_give(
-    query: QueryItemChange,
-    session=Depends(get_session()),
+async def _change_item(
+    query: QueryItemChange | QueryItemTransfer,
+    session,
+    action: Literal['give', 'take', 'transfer'],
 ):
-    return await ItemService(
+    service = ItemService(
         session,
         query.user_id,
         purpose_user_id=query.purpose_user_id,
-        is_admin=query.is_admin,
-    ).give(query.item_id, query.quantity)
+        is_admin=query.is_admin and action != 'transfer',
+    )
+    operation = {'give': service.give, 'take': service.take, 'transfer': service.transfer}[action]
+    result = await operation(query.item_id, query.quantity)
+    await session.commit()
+    botlog.item_change(
+        action,
+        user_id=result.user.user_id,
+        purpose_user_id=result.purpose.user_id,
+        item_id=result.item.item_id,
+        item_name=result.item.name,
+        quantity=query.quantity,
+        remaining=result.item.quantity,
+    )
+    return result
+
+
+@item_router.post('/give', response_model=AnswerItemChange)
+async def item_give(
+    query: QueryItemChange,
+    session=Depends(get_session(commit=False), scope='function'),
+):
+    return await _change_item(query, session, 'give')
 
 
 @item_router.post('/take', response_model=AnswerItemChange)
 async def item_take(
     query: QueryItemChange,
-    session=Depends(get_session()),
+    session=Depends(get_session(commit=False), scope='function'),
 ):
-    return await ItemService(
-        session,
-        query.user_id,
-        purpose_user_id=query.purpose_user_id,
-        is_admin=query.is_admin,
-    ).take(query.item_id, query.quantity)
+    return await _change_item(query, session, 'take')
+
+
+@item_router.post('/transfer', response_model=AnswerItemChange, responses={
+    400: {'model': BaseExceptionResponse, 'description': 'Ошибка валидации'},
+    437: {'model': BaseExceptionResponse, 'description': ItemDontFindException.default_message},
+})
+async def item_transfer(
+    query: QueryItemTransfer,
+    session=Depends(get_session(commit=False), scope='function'),
+):
+    return await _change_item(query, session, 'transfer')
 
 
 @item_router.post('/inventory', response_model=AnswerInventory)

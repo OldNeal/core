@@ -1,7 +1,8 @@
 from datetime import datetime, time, timedelta, timezone
 
-from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
-from app.exception.item import ItemDontFindException, ItemQuantityException
+from app.db.models.item import InventoryDB
+from app.exception.base import UserDontFind
+from app.exception.item import ItemDontFindException
 from config import settings
 from app.validate.api.base import AnswerActivityPoints, AnswerActivityPointsLimit, AnswerActivityPointsGlobalLimitReset
 from app.logic.item import ItemLogic
@@ -20,32 +21,27 @@ class ActivityLogic(ItemLogic):
             raise ItemDontFindException()
         return sketch
 
-    async def _activity_point_item(self, user, create: bool = False):
-        sketch = await self._activity_point_sketch()
-        inventory = user.inventory
-        if inventory is None and create:
-            inventory = InventoryDB()
-            user.inventory = inventory
-            await self.dao.flush()
-        item = (
-            await self.dao.item.query_by_inventory_and_sketch(inventory.id, sketch.id)
-            if inventory is not None
-            else None
-        )
-        return sketch, inventory, item
-
     async def _activity_points_answer(self, admin, target, points: int = 0):
-        _, _, item = await self._activity_point_item(target)
+        sketch = await self._activity_point_sketch()
+        stacks = await self._item_stacks(target.inventory, sketch.id)
         return AnswerActivityPoints(
             user=self.return_query_body(admin),
             purpose=self.return_query_body(target),
-            activity_points=item.quantity if item else 0,
+            activity_points=sum(item.quantity for item in stacks),
             get_activity_points=points,
         )
 
     async def change_activity_points(self, user, points: int, reason: str):
-        sketch, inventory, item = await self._activity_point_item(user, create=True)
-        quantity, item = await self._change_item_quantity(item, sketch.id, inventory.id, points, True)
+        if not await self.dao.user.lock_inventories(user.id):
+            raise UserDontFind()
+        sketch = await self._activity_point_sketch()
+        inventory = await self.dao.inventory.query_by_user_id(user.id)
+        if inventory is None:
+            inventory = InventoryDB()
+            user.inventory = inventory
+            await self.dao.flush()
+        stacks = await self._item_stacks(inventory, sketch.id)
+        await self._credit_item(stacks, inventory.id, sketch.id, points, {})
         await self.store.message.save_activity_point_notification(
             tg_id=user.tg_id,
             user_id=user.id,
@@ -53,7 +49,7 @@ class ActivityLogic(ItemLogic):
             reason=reason,
             settings=user.setting,
         )
-        return points, item
+        return points, sum(item.quantity for item in stacks)
 
     async def get_activity_points_message(self, count: int = 1):
         user = await self.get_user(self.user_id)
@@ -66,26 +62,26 @@ class ActivityLogic(ItemLogic):
             seconds_until_reset,
             GET_ACTIVITY_POINTS_LIMIT_MESSAGE
         )
-        points, item = await self.change_activity_points(user, points, 'награда за сообщения')
+        points, total = await self.change_activity_points(user, points, 'награда за сообщения')
         await self.dao.flush()
-        self.botlog.get_activity_points(points, item.quantity, 'награда за сообщения')
+        self.botlog.get_activity_points(points, total, 'награда за сообщения')
         return AnswerActivityPoints(
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),
-            activity_points=item.quantity,
+            activity_points=total,
             get_activity_points=points,
         )
 
     async def get_activity_points_question(self):
         user = await self.get_user(self.user_id)
-        points, item = await self.change_activity_points(
+        points, total = await self.change_activity_points(
             user,
             ACTIVITY_POINTS_QUESTION,
             'награда за правильный ответ на вопрос',
         )
         await self.dao.flush()
-        self.botlog.get_activity_points(points, item.quantity, 'награда за правильный ответ на вопрос')
-        return points, item
+        self.botlog.get_activity_points(points, total, 'награда за правильный ответ на вопрос')
+        return points, total
 
     async def reset_activity_points_limit(self, purpose_user_id: int):
         self.check_permission()

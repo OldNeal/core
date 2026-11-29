@@ -14,6 +14,18 @@ class QueryItemChange(QueryBody):
     quantity: int = Field(default=1, gt=0)
 
 
+class QueryItemTransfer(QueryBody):
+    user_id: int = Field(gt=0, le=2_147_483_647)
+    purpose_user_id: int = Field(gt=0, le=2_147_483_647)
+    item_id: int = Field(gt=0, le=2_147_483_647)
+    quantity: int = Field(default=1, gt=0, le=2_147_483_647)
+
+
+class InventoryStackInfo(BaseAPIValidate):
+    id: int
+    quantity: int
+
+
 class ItemInfo(BaseAPIValidate):
     item_id: int
     name: str
@@ -24,6 +36,7 @@ class ItemInfo(BaseAPIValidate):
     custom_emodzi_id: str | None = None
     data: dict
     quantity: int | None = None
+    stacks: list[InventoryStackInfo] | None = None
 
 
 class AnswerItems(AnswerBaseBody):

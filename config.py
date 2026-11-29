@@ -37,6 +37,7 @@ class Settings:
     TELEGRAM_NOTIFY_ITEM_TAKE = os.getenv('telegram_notify_item_take', 'true').strip().lower() in {'t', 'true', '1'}
 
     VALUES = {}
+    TELEGRAM_NOTIFY_ITEM_TRANSFER = os.getenv('telegram_notify_item_transfer', 'true').strip().lower() in {'t', 'true', '1'}
     TELEGRAM_NOTIFY_ORGAN = os.getenv('telegram_notify_organ', 'true').strip().lower() in {'t', 'true', '1'}
 
     def get_db_url(self):

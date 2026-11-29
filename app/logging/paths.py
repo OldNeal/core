@@ -8,7 +8,9 @@ class LogPaths:
     newspaper = logs / PurePath('newspaper/')
     user = logs / PurePath('user/')
     question = logs / PurePath('question/')
+    promocode = logs / PurePath('promocode/')
     activtiy = logs / PurePath('activtiy/')
+    item = logs / PurePath('item/')
 
     categories = {
         'base':base,
@@ -17,11 +19,13 @@ class LogPaths:
         'newspaper':newspaper,
         'user':user,
         'question':question,
+        'promocode':promocode,
         'activtiy':activtiy,
+        'item': item,
     }
 
     @classmethod
     def get(cls, category: str):
         path = cls.categories.get(category)
         return path
-    
+

@@ -6,6 +6,7 @@ from app.db.models.organ import MemberDB
 from app.db.models.newspaper import ReaderDB
 from app.db.models.player import PlayerDB
 from app.db.models.item import InventoryDB
+from app.db.models.promocode import PromoCodeRedemptionDB
 
 class TgUserDB(Base):
     tg_id: Mapped[int] = mapped_column(BigInteger, unique=True)
@@ -35,6 +36,11 @@ class UserDB(Base):
     player: Mapped[PlayerDB | None] = relationship('PlayerDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
     readers: Mapped[list['ReaderDB']] = relationship('ReaderDB', uselist=True, lazy='select', back_populates='user', cascade='all, delete-orphan')
     inventory: Mapped[InventoryDB | None] = relationship('InventoryDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
+    promo_code_redemptions: Mapped[list[PromoCodeRedemptionDB]] = relationship(
+        back_populates='user',
+        cascade='all, delete-orphan',
+        passive_deletes=True,
+    )
  
     @property
     def name(self):

@@ -123,7 +123,7 @@ class QuestionLogic(ActivityLogic):
             AnswerQuestionDB(body=answer, is_correct=False)
             for answer in data.question.incorrect_answers
         ])
-        activity_points, item = await self.change_activity_points(
+        activity_points, _ = await self.change_activity_points(
             user,
             CREATE_QUESTION_ACTIVITY_POINT,
             'награда за создание вопроса',
@@ -218,7 +218,7 @@ class QuestionLogic(ActivityLogic):
         user.player.erudite.results.append(ResultsQuestionDB(answer_id=answer_id))
         await self.dao.flush()
         if answer.is_correct:
-            activity_points, item = await self.get_activity_points_question()
+            activity_points, _ = await self.get_activity_points_question()
         else:
             activity_points = 0
         self.botlog.question_answer(question.id, answer.id, answer.is_correct)

@@ -9,3 +9,8 @@ class ItemDontFindException(BaseException):
 class ItemQuantityException(BaseException):
     default_message = 'Недостаточно предметов: запрошено {quantity}, доступно {available}'
     status_code = 438
+
+
+class ItemSelfTransferException(BaseException):
+    default_message = 'Нельзя передать предмет самому себе'
+    status_code = 481

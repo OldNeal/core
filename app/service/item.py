@@ -36,6 +36,9 @@ class ItemService(BaseService):
     async def take(self, item_id: int, quantity: int):
         return await self.logic.take(item_id, quantity)
 
+    async def transfer(self, item_id: int, quantity: int):
+        return await self.logic.transfer(item_id, quantity)
+
     async def get_activity_points(self, message_count: int = 1):
         return await self.logic.get_activity_points(message_count)
 

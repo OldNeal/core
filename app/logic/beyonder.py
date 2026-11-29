@@ -1,4 +1,5 @@
-from app.logic.base import BaseLogic
+from app.exception.base import UserDontFind
+from app.logic.item import ItemLogic
 from datetime import datetime, timedelta
 from app.exception.beyonder import SeqDontExistException, UpseqError, UpseqNotComeException, ALreadyBeyonderException, PathDontEnterException, SeqBusyException, HaveActivityPointsError, MethodActionFullStudyError
 from app.exception.wiki import DontSearchException
@@ -21,7 +22,7 @@ from app.logic.seq import sequences, sequence_list
 from app.logic.activity import ACTIVITY_POINTS_TAG, GET_ACTIVITY_POINTS_LIMIT_MESSAGE
 from app.db.models.item import InventoryDB
 
-class BeyonderLogic(BaseLogic):
+class BeyonderLogic(ItemLogic):
     async def get_upseq_time(self, seq: int, ga_id: int):
         paths = await self.dao.path.neighbor_paths(ga_id) if seq == 0 else None
         return self._get_upseq_time(seq, paths)
@@ -54,9 +55,10 @@ class BeyonderLogic(BaseLogic):
             activity_points = 0
             if user.inventory is not None:
                 await user.inventory.awaitable_attrs.items
-                item = user.inventory.items_by_sketch_tag.get(ACTIVITY_POINTS_TAG)
-                if item is not None:
-                    activity_points = item.quantity
+                activity_points = sum(
+                    item.quantity for item in user.inventory.items
+                    if item.sketch.tag == ACTIVITY_POINTS_TAG
+                )
             paths = (
                 await self.dao.path.neighbor_paths(user.beyonder.seq.path.ga_id)
                 if user.beyonder.seq_number == 0
@@ -296,6 +298,8 @@ class BeyonderLogic(BaseLogic):
             )
 
     async def study_method_action(self, study_points: int):
+        if not await self.dao.user.lock_inventories(self.user_id):
+            raise UserDontFind()
         user = await self.get_user(self.user_id)
         if user.inventory is None:
             inventory = InventoryDB()
@@ -319,31 +323,30 @@ class BeyonderLogic(BaseLogic):
             )
         ).to_query(user)
         await user.inventory.awaitable_attrs.items
-        activity_points = user.inventory.items_by_sketch_tag.get(ACTIVITY_POINTS_TAG)
-        if activity_points is None or activity_points.quantity - study_points < 0:
+        stacks = [item for item in user.inventory.items if item.sketch.tag == ACTIVITY_POINTS_TAG]
+        old_activity_points = sum(item.quantity for item in stacks)
+        if old_activity_points < study_points:
             raise HaveActivityPointsError()
         paths = await self.dao.path.neighbor_paths(user.beyonder.seq.path.ga_id) if user.beyonder.seq_number == 0 else None
         old_study_points = user.beyonder.study_points
         required_study_points = max(0, user.beyonder.rsp(paths) - old_study_points)
         if study_points > required_study_points:
             raise MethodActionFullStudyError(study_points=required_study_points)
-        old_activity_points = activity_points.quantity
         old_precent_study = user.beyonder.precent_study_method_action(paths)
-        activity_points.quantity -= study_points
+        await self._take_items(stacks, study_points)
+        activity_points = old_activity_points - study_points
         user.beyonder.study_points += study_points
         user.beyonder.next_upseq -= self.study_upseq_time(
             user.beyonder.seq_number, 
             paths,
             user.beyonder.math_study_method_action(study_points, paths)
             )
-        if activity_points.quantity <= 0:
-            user.inventory.items.remove(activity_points)
         await self.dao.flush()
         self.botlog.study_method_action(
             user.beyonder.precent_study_method_action(paths) - old_precent_study,
             study_points,
-            activity_points.quantity,
-            activity_points.sketch.emodzi
+            activity_points,
+            stacks[0].sketch.emodzi
             )
         return AnswerStudyMethodAction(
             user=self.return_query_body(user),
@@ -351,7 +354,7 @@ class BeyonderLogic(BaseLogic):
             points=Points(
                 study_method_action=user.beyonder.study_method_action(paths) - old_precent_study / 100,
                 study_points=Point(old=old_study_points, new=study_points),
-                activity_points=Point(old=old_activity_points, new=activity_points.quantity),
+                activity_points=Point(old=old_activity_points, new=activity_points),
                 rsp=user.beyonder.rsp(paths)
             ),
             time=TimeRedact(

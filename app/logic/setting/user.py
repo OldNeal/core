@@ -21,6 +21,7 @@ class UserSetting(BaseSetting):
     notify_activity_points: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_item_give: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_item_take: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
+    notify_item_transfer: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_organ: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_platform: str = Field(default=list(NOTIFY_PLATFORMS)[0], json_schema_extra={'group': 'notifications', 'choises':NOTIFY_PLATFORMS})
     notify_type: str = Field(default=list(NOTIFY_TYPES)[0], json_schema_extra={'group': 'notifications', 'choises':NOTIFY_TYPES})
@@ -45,7 +46,7 @@ class UserSetting(BaseSetting):
 
     @field_validator(
         'hidden_top', 'get_notify', 'notify_activity_points', 'notify_item_give',
-        'notify_item_take', 'notify_organ', 'use_ephemeral_message', 'use_rich_message', mode='before'
+        'notify_item_take', 'notify_item_transfer', 'notify_organ', 'use_ephemeral_message', 'use_rich_message', mode='before'
     )
     @classmethod
     def _validate_bool_fields(cls, value, info: ValidationInfo):

@@ -1,4 +1,5 @@
 from app.db.dao.base import BaseDAO, AsyncSession
+from app.db.dao.promocode import PromoCodeDAO
 from app.db.models.main import ChatDB, UserDB, TgChatDB, TgUserDB
 from app.db.models.beyonder import BeyonderDB, PathDB, SequenceDB, GreatAncientDB
 from app.db.models.organ import OrganDB, MemberDB
@@ -76,6 +77,18 @@ class UserDAO(BaseDAO[UserDB]):
 
     async def query_by_user_id(self, user_id: int):
         return await self.find_one_or_none({'id':user_id})
+
+    async def lock_inventories(self, *user_ids: int) -> bool:
+        ids = set(user_ids)
+        # Lock owners in order, including users whose inventories do not exist yet.
+        with self.session.no_autoflush:
+            locked = await self.session.scalars(
+                select(self.model.id)
+                .where(self.model.id.in_(ids))
+                .order_by(self.model.id)
+                .with_for_update(key_share=True)
+            )
+        return set(locked) == ids
 
     async def query_by_tg_id(self, tg_id: int):
         return await self.find_one_or_none({'tg_id':tg_id})
@@ -858,11 +871,14 @@ class ItemDAO(BaseDAO[ItemDB]):
     model = ItemDB
     load = [joinedload(model.sketch)]
 
-    async def query_by_inventory_and_sketch(self, inventory_id: int, sketch_id: int):
-        return await self.find_one_or_none({
-            'inventory_id': inventory_id,
-            'sketch_id': sketch_id,
-        })
+    async def query_stacks(self, inventory_id: int, sketch_id: int):
+        query = (
+            select(self.model)
+            .where(self.model.inventory_id == inventory_id, self.model.sketch_id == sketch_id)
+            .order_by(self.model.id)
+            .options(*self.load)
+        )
+        return list(await self.session.scalars(query))
 
     async def query_by_user_id_and_tag(self, user_id: int, tag: str):
         query = (
@@ -882,14 +898,25 @@ class ItemDAO(BaseDAO[ItemDB]):
         page: int | None = None,
         per_page: int = 5,
     ):
-        query = (
-            select(self.model)
+        totals = (
+            select(
+                self.model.sketch_id,
+                func.sum(self.model.quantity).label('quantity'),
+                func.min(self.model.id).label('first_stack_id'),
+            )
             .where(self.model.inventory_id == inventory_id)
-            .order_by(self.model.id)
+            .group_by(self.model.sketch_id)
+            .subquery()
         )
-        if self.load:
-            query = query.options(*self.load)
-        return await self.paginate(query, page, per_page)
+        query = (
+            select(ItemSketchDB, totals.c.quantity)
+            .join(totals, totals.c.sketch_id == ItemSketchDB.id)
+            .order_by(totals.c.first_stack_id)
+        )
+        count = await self.session.scalar(select(func.count()).select_from(totals))
+        if page is not None:
+            query = query.offset(page * per_page).limit(per_page)
+        return (await self.session.execute(query)).all(), count
 
 
 class DAO:
@@ -917,6 +944,7 @@ class DAO:
         self.item_sketch = ItemSketchDAO(self.session)
         self.inventory = InventoryDAO(self.session)
         self.item = ItemDAO(self.session)
+        self.promo_code = PromoCodeDAO(self.session)
 
     async def flush(self):
         await self.session.flush()  

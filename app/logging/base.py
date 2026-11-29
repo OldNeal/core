@@ -146,6 +146,34 @@ class BotLog:
             'retention':"180 days",
             'compression':"zip",
             } for activtiy_logs in self.activtiy_handlers
+        ] + [
+            {
+            'sink': LogPaths.promocode / PurePath(f'{level.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
+            'filter': log_filter(level.no),
+            'level': level.name,
+            'enqueue': True,
+            'format': self.log_format,
+            'catch': True,
+            'serialize': True,
+            'rotation': '10 MB',
+            'retention': '180 days',
+            'compression': 'zip',
+            } for level in self.promocode_handlers
+        ] + [
+            {
+                'sink': LogPaths.item / PurePath(
+                    level.name.lower().replace(' ', '-') + '_{time:YYYY-MM-DD}.log'
+                ),
+                'filter': log_filter(level.no),
+                'level': level.name,
+                'enqueue': True,
+                'format': self.log_format,
+                'catch': True,
+                'serialize': True,
+                'rotation': '10 MB',
+                'retention': '180 days',
+                'compression': 'zip',
+            } for level in self.item_handlers
         ]
     
     def create_handlers(self):
@@ -165,6 +193,8 @@ class BotLog:
         self.user_handlers = self.create_levels_user()
         self.question_handlers = self.create_levels_question()
         self.activtiy_handlers = self.create_levels_activity()
+        self.promocode_handlers = self.create_levels_promocode()
+        self.item_handlers = self.create_levels_item()
         return (
             self.base_handlers
             + self.beyonder_handlers
@@ -173,6 +203,8 @@ class BotLog:
             + self.user_handlers
             + self.question_handlers
             + self.activtiy_handlers
+            + self.promocode_handlers
+            + self.item_handlers
         )
 
     def create_levels_base(self):
@@ -223,6 +255,20 @@ class BotLog:
         return [
             self.logger.level("QUESTION CREATE", no=61, color="<magenta>", icon="❓"),
             self.logger.level("QUESTION ANSWER", no=61, color="<magenta>", icon="🎯"),
+        ]
+
+    def create_levels_promocode(self):
+        return [
+            self.logger.level('PROMOCODE CREATE', no=71, color='<light-blue>', icon='🎟️'),
+            self.logger.level('PROMOCODE SETTING', no=72, color='<light-blue>', icon='⚙️'),
+            self.logger.level('PROMOCODE ACTIVATE', no=73, color='<light-blue>', icon='🎁'),
+        ]
+
+    def create_levels_item(self):
+        return [
+            self.logger.level('ITEM GIVE', no=26, color='<green>', icon='➕'),
+            self.logger.level('ITEM TRANSFER', no=27, color='<green>', icon='🎁'),
+            self.logger.level('ITEM TAKE', no=28, color='<green>', icon='➖'),
         ]
 
     def create_levels_activity(self):
@@ -282,6 +328,14 @@ class BotLog:
     def query(self, url: str, method: str, status_code: int, **kwargs):
         self.logger.log('QUERY', f'{method} {url} {status_code}', **kwargs)
 
+    def item_change(self, action: Literal['give', 'take', 'transfer'], **kwargs):
+        message = {
+            'give': 'Предмет выдан',
+            'take': 'Предмет изъят',
+            'transfer': 'Предмет передан',
+        }[action]
+        self.logger.log(f'ITEM {action.upper()}', message, type='item', action=action, **kwargs)
+
     def user_create(self, user_id: int, tg_id: int | None = None, **kwargs):
         self.logger.log(
             'USER CREATE',
@@ -330,6 +384,30 @@ class BotLog:
             user_id=user_id,
             removed_points=removed_points,
             reason=reason,
+        )
+
+    def promocode_create(self, promo_code_id: int, code: str, user_id: int, **kwargs):
+        self.logger.log(
+            'PROMOCODE CREATE', 'Создан промокод',
+            **kwargs | {'type': 'promocode', 'promo_code_id': promo_code_id, 'code': code, 'user_id': user_id},
+        )
+
+    def promocode_setting(
+        self, promo_code_id: int, code: str, user_id: int,
+        old_setting: dict, new_setting: dict, **kwargs,
+    ):
+        self.logger.log(
+            'PROMOCODE SETTING', 'Изменены настройки промокода',
+            **kwargs | {
+                'type': 'promocode', 'promo_code_id': promo_code_id, 'code': code,
+                'user_id': user_id, 'old_setting': old_setting, 'new_setting': new_setting,
+            },
+        )
+
+    def promocode_activate(self, promo_code_id: int, code: str, user_id: int, **kwargs):
+        self.logger.log(
+            'PROMOCODE ACTIVATE', 'Активирован промокод',
+            **kwargs | {'type': 'promocode', 'promo_code_id': promo_code_id, 'code': code, 'user_id': user_id},
         )
 
     def question_create(self, question_id: int, user_id: int, **kwargs):

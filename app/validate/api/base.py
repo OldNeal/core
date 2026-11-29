@@ -23,6 +23,7 @@ class UserSettingValidate(BaseAPIValidate):
     notify_activity_points: bool = True
     notify_item_give: bool = True
     notify_item_take: bool = True
+    notify_item_transfer: bool = True
     notify_organ: bool = True
     notify_platform: str
     notify_type: str

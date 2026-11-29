@@ -154,6 +154,24 @@
           }
         ]
       },
+      "notify_item_transfer": {
+        "name": "Уведомления о передаче предметов",
+        "group": "notifications",
+        "description": "Уведомлять о получении предметов от других пользователей.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": false,
+        "emodzi": "🎁",
+        "custom_emodzi_id": null,
+        "depends_on": [
+          {
+            "tag": "get_notify",
+            "operator": "equals",
+            "value": true,
+            "description": "Доступно, когда уведомления включены."
+          }
+        ]
+      },
       "notify_organ": {
         "name": "Уведомления организации",
         "group": "notifications",

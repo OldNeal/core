@@ -15,8 +15,8 @@ class MessageHashs(BaseHashs):
 
     @classmethod
     def item(cls, action: str):
-        if action not in {'give', 'take'}:
-            raise ValueError("action must be 'give' or 'take'")
+        if action not in {'give', 'take', 'transfer'}:
+            raise ValueError("action must be 'give', 'take' or 'transfer'")
         return cls.ITEM.format(action=action)
 
 
@@ -82,6 +82,27 @@ class MessageStore(BaseStore):
                 'remaining': remaining,
             },
         )
+
+    async def save_item_transfer_notification(
+        self, tg_id: int | None, user_id: int, sender_id: int,
+        sender_name: str | None, item_id: int, item_name: str,
+        item_emodzi: str | None, quantity: int, remaining: int, settings: dict,
+    ):
+        if tg_id is None or not self._notifications_enabled(
+            settings, 'notify_item_transfer', global_settings.TELEGRAM_NOTIFY_ITEM_TRANSFER,
+        ):
+            return 0
+        return await self.client.hset(self.hashs_cls.item('transfer'), mapping={
+            'tg_id': tg_id,
+            'user_id': user_id,
+            'sender_id': sender_id,
+            'sender_name': sender_name or '',
+            'item_id': item_id,
+            'item_name': item_name,
+            'item_emodzi': item_emodzi or '',
+            'quantity': quantity,
+            'remaining': remaining,
+        })
 
     async def save_organ_notification(
         self, action: str, tg_id: int | None, user_id: int,
