@@ -113,7 +113,7 @@ class OrganLogic(BaseLogic):
 
     async def check_organ_admin_permission(self, tag: str, new_rank: int | None = None):
         user, setting = await self.check_permission(tag)
-        purpose = await self.get_user()
+        purpose = await self.check_is_member(self.purpose_user_id)
         self.is_rank(user, purpose, new_rank)
         return user, purpose
 
@@ -161,11 +161,12 @@ class OrganLogic(BaseLogic):
             for_buttons=(await self.return_for_buttons(user) if add_for_buttons else None)
             )
 
-    async def return_organ_info(self, user: UserDB, organ: OrganDB):
+    async def return_organ_info(self, user: UserDB, purpose: UserDB, organ: OrganDB):
         if organ.is_load_members:
             await organ.awaitable_attrs.members
         return AnswerOrganInfo(
             user=self.return_query_body(user),
+            purpose=self.return_query_body(purpose),
             organ=OrganInfo(
                 id=organ.id,
                 name=organ.name,
@@ -214,7 +215,7 @@ class OrganLogic(BaseLogic):
         user = await self.get_user()
         organ = await self.check_exist_organ(id or self.organ_id or self.is_member(user).member.organ_id)
         self.is_hidden(user, organ)
-        return await self.return_organ_info(user, organ)
+        return await self.return_organ_info(user, user, organ)
 
     async def members(
         self,
@@ -293,7 +294,7 @@ class OrganLogic(BaseLogic):
         await self.dao.flush()
         self.log_kwargs = {'organ_name':organ.name, 'organ_id':organ.id}
         self.botlog.organ_login(**self.log_kwargs)
-        return await self.return_organ_info(user, organ)
+        return await self.return_organ_info(user, user, organ)
     
     async def exit(self):
         user = await self.check_is_member()
@@ -303,7 +304,7 @@ class OrganLogic(BaseLogic):
         await self.dao.flush()
         self.log_kwargs = {'organ_name':organ.name, 'organ_id':organ.id}
         self.botlog.organ_exit(old_rank=old_rank, **self.log_kwargs)
-        return await self.return_organ_info(user, organ)
+        return await self.return_organ_info(user, user, organ)
     
     async def create(self, name: str):
         user = await self.check_is_not_member()
@@ -313,7 +314,7 @@ class OrganLogic(BaseLogic):
         await self.dao.flush()
         self.log_kwargs = {'organ_name':organ.name, 'organ_id':organ.id}
         self.botlog.organ_create(**self.log_kwargs)
-        return await self.return_organ_info(user, organ)
+        return await self.return_organ_info(user, user, organ)
 
     async def delete(self):
         user = await self.check_is_member(self.user_id)
@@ -407,7 +408,7 @@ class OrganLogic(BaseLogic):
         self.log_kwargs = self.log_kwargs | {'organ_name':user.member.organ.name, 'organ_id':user.member.organ.id}
         self.botlog.organ_kick(old_rank=old_rank, **self.log_kwargs)
         await self._notify_member('kick', user, purpose, old_rank)
-        return await self.return_organ_info(purpose, user.member.organ)
+        return await self.return_organ_info(user, purpose, user.member.organ)
     
     async def titul_redact(self, titul: str | None = None):
         user, purpose = await self.check_organ_admin_permission('redact_titul')
