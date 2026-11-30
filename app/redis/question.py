@@ -5,6 +5,8 @@ from app.redis.base import BaseHashs, BaseStore
 
 class QuestionHashs(BaseHashs):
     DAILY_TAKEN_QUESTIONS = 'question:daily-taken:{user_id}:{day}'
+    AUTHOR_REWARD = 'question:author-reward:{user_id}'
+    MODERATOR_REWARD = 'question:moderator-reward:{user_id}'
 
     @classmethod
     def daily_taken_questions(cls, user_id: int, day: str):
@@ -15,6 +17,15 @@ class QuestionStore(BaseStore):
     hashs_cls = QuestionHashs
     hashs: type[QuestionHashs]
     DAILY_TAKEN_QUESTIONS_TTL = 172800
+    ACCRUE_REWARD_SCRIPT = """
+        local balance = redis.call('INCRBY', KEYS[1], ARGV[1])
+        local threshold = tonumber(ARGV[2])
+        local payout = math.floor(balance / threshold) * threshold
+        if payout > 0 then
+            redis.call('DECRBY', KEYS[1], payout)
+        end
+        return payout
+    """
     TAKE_QUESTION_SCRIPT = """
         local count = tonumber(redis.call('GET', KEYS[1]) or '0')
         if count >= tonumber(ARGV[1]) then
@@ -49,3 +60,16 @@ class QuestionStore(BaseStore):
             self.DAILY_TAKEN_QUESTIONS_TTL,
         )
         return int(count) > 0
+
+    async def accrue_reward(self, key: str, contribution: int, threshold: int) -> int:
+        payout = await self.client.eval(
+            self.ACCRUE_REWARD_SCRIPT,
+            1,
+            key,
+            contribution,
+            threshold,
+        )
+        return int(payout)
+
+    async def reverse_reward(self, key: str, contribution: int, payout: int):
+        await self.client.incrby(key, payout - contribution)

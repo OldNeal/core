@@ -1,7 +1,8 @@
 import random
 from datetime import datetime, timedelta
+from functools import partial
 
-from app.logic.activity import ActivityLogic, ACTIVITY_POINTS_QUESTION
+from app.logic.activity import ActivityLogic
 from app.validate.api.question import (
     AnswerAllQuestions,
     AnswerMyQuestions,
@@ -22,7 +23,7 @@ from app.validate.api.question import (
 )
 from app.db.models.question import AnswerQuestionDB, EruditeDB, QuestionDB, ResultsQuestionDB
 from app.db.models.player import PlayerDB
-from app.exception.base import ParametrValidationException, PermissionException
+from app.exception.base import ParametrValidationException, PermissionException, UserDontFind
 from app.exception.question import (
     AnswerDontFindException,
     QuestionAlreadyAnsweredException,
@@ -31,7 +32,10 @@ from app.exception.question import (
 )
 
 MAX_DAILY_QUESTION_ANSWERS = 20
-CREATE_QUESTION_ACTIVITY_POINT = 120
+QUESTION_AUTHOR_REWARD_PERCENT = 10
+QUESTION_AUTHOR_PAYOUT_THRESHOLD = 100
+QUESTION_MODERATOR_REWARD_PER_DIFFICULTY_LEVEL = 10
+QUESTION_MODERATOR_PAYOUT_THRESHOLD = 500
 
 class QuestionLogic(ActivityLogic):
     async def check_erudite(self, user_id: int | None):
@@ -106,7 +110,12 @@ class QuestionLogic(ActivityLogic):
         ]
 
     async def create_question(self, data: QueryQuestionCreate):
-        user = await self.check_erudite(self.check_is_not_none(self.purpose_user_id, self.user_id))
+        author_id = self.check_is_not_none(self.purpose_user_id, self.user_id)
+        # Telegram moderation sends the approver as the caller and the question author as the target.
+        moderator_id = self.user_id if self.user_id != author_id else None
+        if moderator_id is not None and not await self.dao.user.lock_inventories(author_id, moderator_id):
+            raise UserDontFind()
+        user = await self.check_erudite(author_id)
         question = QuestionDB(
             body=data.question.body,
             description=data.question.description,
@@ -123,18 +132,14 @@ class QuestionLogic(ActivityLogic):
             AnswerQuestionDB(body=answer, is_correct=False)
             for answer in data.question.incorrect_answers
         ])
-        activity_points, _ = await self.change_activity_points(
-            user,
-            CREATE_QUESTION_ACTIVITY_POINT,
-            'награда за создание вопроса',
-        )
         await self.dao.flush()
+        if moderator_id is not None:
+            await self.reward_question_moderator(moderator_id, question.difficulty)
         self.botlog.question_create(question.id, user.id)
         return AnswerQuestion(
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),
             question=self.question_body(question, show_correct=True),
-            activity_points=activity_points
         )
 
     async def update_question(self, data: QueryQuestionUpdate):
@@ -200,12 +205,59 @@ class QuestionLogic(ActivityLogic):
         await self.dao.flush()
         return {"deleted": True}
 
+    async def reward_question_author(self, author_user_id: int, answer_points: int):
+        await self.accrue_question_reward(
+            user_id=author_user_id,
+            key=self.store.question.hashs.AUTHOR_REWARD.format(user_id=author_user_id),
+            contribution=answer_points * QUESTION_AUTHOR_REWARD_PERCENT,
+            threshold=QUESTION_AUTHOR_PAYOUT_THRESHOLD,
+            reason='награда за правильные ответы на ваши вопросы',
+        )
+
+    async def reward_question_moderator(self, moderator_id: int, difficulty: int):
+        await self.accrue_question_reward(
+            user_id=moderator_id,
+            key=self.store.question.hashs.MODERATOR_REWARD.format(user_id=moderator_id),
+            contribution=QUESTION_MODERATOR_REWARD_PER_DIFFICULTY_LEVEL * difficulty * 100,
+            threshold=QUESTION_MODERATOR_PAYOUT_THRESHOLD,
+            reason='награда за одобрение вопросов',
+        )
+
+    async def accrue_question_reward(self, user_id: int, key: str, contribution: int, threshold: int, reason: str):
+        # Redis stores hundredths of a point to preserve fractional author rewards.
+        payout = await self.store.question.accrue_reward(key, contribution, threshold * 100)
+        session_info = self.dao.session.info
+        session_info.setdefault('after_rollback', []).append(
+            partial(self.store.question.reverse_reward, key, contribution, payout),
+        )
+        if payout:
+            user = await self.get_user(user_id)
+            points, total = await self.change_activity_points(user, payout // 100, reason, notify=False)
+            await self.dao.flush()
+            session_info.setdefault('after_commit', []).append(partial(
+                self.store.message.save_activity_point_notification,
+                tg_id=user.tg_id,
+                user_id=user.id,
+                points=points,
+                reason=reason,
+                settings=user.setting,
+                separate=True,
+            ))
+            self.botlog.get_activity_points(points, total, reason)
+
     async def answer_the_question(self, question_id: int, answer_id: int):
         question = await self.check_question(question_id)
         self.ensure_question_active(question)
         answer = question.answer_ids.get(answer_id)
         if answer is None:
             raise AnswerDontFindException()
+        author_user_id = None
+        if answer.is_correct and self.user_id is not None:
+            author_player = await question.author.awaitable_attrs.player
+            author_user_id = author_player.user_id
+            # Lock both owners in the same order before checking for repeat answers.
+            if not await self.dao.user.lock_inventories(self.user_id, author_user_id):
+                raise UserDontFind()
         user = await self.check_erudite(self.user_id)
         if answer.is_correct:
             last_answered_at = await self.dao.results_question.last_answered_at(
@@ -218,7 +270,9 @@ class QuestionLogic(ActivityLogic):
         user.player.erudite.results.append(ResultsQuestionDB(answer_id=answer_id))
         await self.dao.flush()
         if answer.is_correct:
-            activity_points, _ = await self.get_activity_points_question()
+            activity_points, _ = await self.get_activity_points_question(question.difficulty)
+            if author_user_id is not None and author_user_id != user.id:
+                await self.reward_question_author(author_user_id, activity_points)
         else:
             activity_points = 0
         self.botlog.question_answer(question.id, answer.id, answer.is_correct)

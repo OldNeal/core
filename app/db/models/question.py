@@ -5,7 +5,7 @@ from app.db.base import Base
 class QuestionDB(Base):
     body: Mapped[str]
     description: Mapped[str | None] = mapped_column(default=None)
-    difficulty: Mapped[int] = mapped_column(default=1, server_default='1')
+    difficulty: Mapped[int] = mapped_column(default=5, server_default='5')
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default='[]')
     is_hidden: Mapped[bool] = mapped_column(default=False, server_default='false', nullable=False)
     is_deleted: Mapped[bool] = mapped_column(default=False, server_default='false', nullable=False)

@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from app.redis.base import BaseHashs, BaseStore
 from config import settings as global_settings
 
@@ -31,6 +33,8 @@ class MessageStore(BaseStore):
         points: int,
         reason: str,
         settings: dict,
+        *,
+        separate: bool = False,
     ):
         if not self._notifications_enabled(
             settings,
@@ -38,8 +42,11 @@ class MessageStore(BaseStore):
             global_settings.TELEGRAM_NOTIFY_ACTIVITY_POINTS,
         ):
             return 0
+        key = self.hashs_cls.GET_ACTIVITY_POINT
+        if separate:
+            key = f'{key}:{uuid4().hex}'
         return await self.client.hset(
-            self.hashs_cls.GET_ACTIVITY_POINT,
+            key,
             mapping={
                 'tg_id': tg_id,
                 'user_id': user_id,

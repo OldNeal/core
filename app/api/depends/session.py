@@ -1,4 +1,13 @@
 from app.db.base import async_session_maker
+from app.logging.base import botlog
+
+
+async def run_transaction_callbacks(session, event: str):
+    for callback in session.info.pop(event, ()):
+        try:
+            await callback()
+        except Exception:
+            botlog.logger.exception('Ошибка при завершении транзакции', event_name=event)
 
 def get_session(commit: bool = True):
     async def wrapper():
@@ -7,9 +16,13 @@ def get_session(commit: bool = True):
                 yield session
                 if commit:
                     await session.commit()
-            except Exception as e:
+            except BaseException:
+                await run_transaction_callbacks(session, 'after_rollback')
                 await session.rollback()
-                raise 
+                raise
+            else:
+                if commit:
+                    await run_transaction_callbacks(session, 'after_commit')
             finally:
                 await session.close()
     return wrapper

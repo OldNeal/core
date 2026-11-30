@@ -10,7 +10,7 @@ from app.logic.item import ItemLogic
 ACTIVITY_POINTS_TAG = 'activity_point'
 ACTIVITY_POINTS_MESSAGE = 10
 GET_ACTIVITY_POINTS_LIMIT_MESSAGE = 1200
-ACTIVITY_POINTS_QUESTION = 100
+MIN_ACTIVITY_POINTS_QUESTION = 15
 
 
 class ActivityLogic(ItemLogic):
@@ -31,7 +31,7 @@ class ActivityLogic(ItemLogic):
             get_activity_points=points,
         )
 
-    async def change_activity_points(self, user, points: int, reason: str):
+    async def change_activity_points(self, user, points: int, reason: str, *, notify: bool = True):
         if not await self.dao.user.lock_inventories(user.id):
             raise UserDontFind()
         sketch = await self._activity_point_sketch()
@@ -42,13 +42,14 @@ class ActivityLogic(ItemLogic):
             await self.dao.flush()
         stacks = await self._item_stacks(inventory, sketch.id)
         await self._credit_item(stacks, inventory.id, sketch.id, points, {})
-        await self.store.message.save_activity_point_notification(
-            tg_id=user.tg_id,
-            user_id=user.id,
-            points=points,
-            reason=reason,
-            settings=user.setting,
-        )
+        if notify:
+            await self.store.message.save_activity_point_notification(
+                tg_id=user.tg_id,
+                user_id=user.id,
+                points=points,
+                reason=reason,
+                settings=user.setting,
+            )
         return points, sum(item.quantity for item in stacks)
 
     async def get_activity_points_message(self, count: int = 1):
@@ -72,11 +73,11 @@ class ActivityLogic(ItemLogic):
             get_activity_points=points,
         )
 
-    async def get_activity_points_question(self):
+    async def get_activity_points_question(self, difficulty: int):
         user = await self.get_user(self.user_id)
         points, total = await self.change_activity_points(
             user,
-            ACTIVITY_POINTS_QUESTION,
+            MIN_ACTIVITY_POINTS_QUESTION * max(1, difficulty),
             'награда за правильный ответ на вопрос',
         )
         await self.dao.flush()
