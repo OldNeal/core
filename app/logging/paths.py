@@ -7,6 +7,7 @@ class LogPaths:
     organ = logs / PurePath('organ/')
     newspaper = logs / PurePath('newspaper/')
     user = logs / PurePath('user/')
+    chat = logs / PurePath('chat/')
     question = logs / PurePath('question/')
     promocode = logs / PurePath('promocode/')
     activtiy = logs / PurePath('activtiy/')
@@ -19,6 +20,7 @@ class LogPaths:
         'organ':organ,
         'newspaper':newspaper,
         'user':user,
+        'chat': chat,
         'question':question,
         'promocode':promocode,
         'activtiy':activtiy,

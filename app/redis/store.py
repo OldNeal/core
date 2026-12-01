@@ -2,6 +2,7 @@ from redis.asyncio import Redis
 from app.redis.base import redis_client, redis_ping
 from app.redis.user import UserStore
 from app.redis.activity import ActivityStore
+from app.redis.chat import ChatStore
 from app.redis.question import QuestionStore
 from app.redis.message import MessageStore
 
@@ -11,6 +12,7 @@ class Store:
         self.kwargs = kwargs
 
         self.user = UserStore(client, **kwargs)
+        self.chat = ChatStore(client, **kwargs)
         self.activity = ActivityStore(client, **kwargs)
         self.question = QuestionStore(client, **kwargs)
         self.message = MessageStore(client, **kwargs)
@@ -18,6 +20,7 @@ class Store:
     @classmethod
     async def start(self):
         await self.ping()
+        await ChatStore(redis_client).cache_all()
         return await UserStore(redis_client).start()
 
     @classmethod

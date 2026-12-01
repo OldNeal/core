@@ -31,7 +31,75 @@
       "description": null
     }
   },
+  "type_info": {
+    "chat": {
+      "name": "Настройки чата",
+      "emodzi": "💬",
+      "description": "Управление автоудалением ответов бота и правами на изменение настроек чата."
+    },
+    "user": {
+      "name": "Личные настройки",
+      "emodzi": "👤",
+      "description": "Уведомления, видимость профиля и предпочтения пользователя."
+    },
+    "organ": {
+      "name": "Настройки организации",
+      "emodzi": "🏛️",
+      "description": "Оформление организации, ранги и права участников."
+    },
+    "news_paper": {
+      "name": "Настройки газеты",
+      "emodzi": "📰",
+      "description": "Оформление газеты и ранги читателей и редакторов."
+    }
+  },
   "types": {
+    "chat": {
+      "auto_delete_messages": {
+        "name": "Автоудаление ответов бота",
+        "group": "main",
+        "emodzi": "🗑️",
+        "description": "Включает автоудаление ответов бота в этом чате. По умолчанию выключено.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true
+      },
+      "message_ttl_minutes": {
+        "name": "Задержка автоудаления (мин.)",
+        "group": "main",
+        "emodzi": "⏱️",
+        "description": "Задержка в целых минутах, максимум 1 день (1440 минут). 0 означает, что автоудаление выключено, null — общий таймер бота.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
+        "min_value": 0,
+        "max_value": 1440,
+        "depends_on": [
+          {
+            "tag": "auto_delete_messages",
+            "operator": "equals",
+            "value": true,
+            "description": "Задержка применяется, когда автоудаление включено."
+          }
+        ]
+      },
+      "redact_setting": {
+        "name": "Кто может менять настройки",
+        "group": "permission",
+        "emodzi": "🛡️",
+        "description": "Минимальная роль в чате, которой разрешено редактировать настройки.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
+        "value_type": "str",
+        "allowed_values": ["owner", "admin", "member"],
+        "choises": {
+          "owner": "Только владелец",
+          "admin": "Владелец и администраторы",
+          "member": "Все участники"
+        }
+      }
+    },
     "user": {
       "hidden_top": {
         "name": "Скрыть из топа",

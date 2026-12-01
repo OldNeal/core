@@ -74,5 +74,19 @@ class UserDB(Base):
 
 class ChatDB(Base):
     tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, default=None)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey('UserDB.id', name='fk_chat_owner', ondelete='SET NULL'))
+    _setting: Mapped[dict] = mapped_column(JSON, name='setting', default=dict, server_default='{}')
     tg_chat: Mapped[TgChatDB | None] = relationship(TgChatDB, uselist=False, lazy='joined', primaryjoin="foreign(TgChatDB.tg_id) == ChatDB.tg_id")
     is_ban: Mapped[bool] = mapped_column(default=False)
+
+    @property
+    def setting(self) -> dict:
+        settings = dict(self._setting or {})
+        if 'message_ttl_seconds' in settings:
+            seconds = settings.pop('message_ttl_seconds')
+            settings.setdefault('message_ttl_minutes', (seconds + 59) // 60 if seconds is not None else None)
+        return settings
+
+    @setting.setter
+    def setting(self, value: dict) -> None:
+        self._setting = value

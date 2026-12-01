@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from app.api.chat_response import ChatResponseRoute
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.activity import ActivityService
@@ -11,6 +12,7 @@ from app.validate.api.base import (
 )
 
 activity_router = APIRouter(
+    route_class=ChatResponseRoute,
     prefix='/activity',
     tags=['activity'],
     responses=get_exception_codes(types=['activity', 'item']),

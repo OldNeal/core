@@ -1,6 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
+from app.api.chat_response import ChatResponseRoute
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.exception.base import BaseExceptionResponse
@@ -19,6 +20,7 @@ from app.validate.api.item import (
 
 
 item_router = APIRouter(
+    route_class=ChatResponseRoute,
     prefix='/item',
     tags=['item'],
     responses=get_exception_codes(types=['item']),

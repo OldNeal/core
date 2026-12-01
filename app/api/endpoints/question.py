@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from app.api.chat_response import ChatResponseRoute
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.question import QuestionService
@@ -17,7 +18,7 @@ from app.validate.api.question import (
     QueryQuestionUpdate,
 )
 
-question_router = APIRouter(prefix='/question', tags=['question'], responses=get_exception_codes(types=['question']))
+question_router = APIRouter(prefix='/question', tags=['question'], responses=get_exception_codes(types=['question']), route_class=ChatResponseRoute)
 
 
 @question_router.post('/create', response_model=AnswerQuestion)

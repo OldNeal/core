@@ -22,6 +22,10 @@ from app.exception.setting import (
 from app.db.models.organ import OrganDB
 
 SETTING_METADATA = {
+    'type_info': {
+        setting_type: _SETTING_METADATA['type_info'][setting_type]
+        for setting_type in _SETTING_METADATA['types']
+    },
     'groups': {
         tag: SettingGroupMetadata(tag=tag, **metadata).model_dump()
         for tag, metadata in _SETTING_METADATA['groups'].items()

@@ -1,3 +1,7 @@
+from collections.abc import Awaitable, Callable
+from functools import wraps
+from typing import Concatenate, ParamSpec, TypeVar
+
 from app.db.dao.models import DAO, UserDB
 from app.exception.base import PermissionException, UserDontFind
 from app.exception.beyonder import DontBeyonderException
@@ -10,6 +14,8 @@ from app.redis.store import store
 from app.logic.setting import UserSetting
 
 class BaseLogic:
+    user: UserDB
+
     def __init__(self, session, user_id: int | None = None, purpose_user_id: int | None = None, is_admin: bool = False):
         self.dao = DAO(session)
         self.user_id = user_id
@@ -71,4 +77,32 @@ class BaseLogic:
                 fullname=user.tg_user.fullname,
             ) if user.tg_user else None
         )
-    
+
+
+LogicT = TypeVar('LogicT', bound=BaseLogic)
+Params = ParamSpec('Params')
+ResultT = TypeVar('ResultT')
+
+
+def _load_user(
+    method: Callable[Concatenate[LogicT, Params], Awaitable[ResultT]],
+) -> Callable[Concatenate[LogicT, Params], Awaitable[ResultT]]:
+    """Load the acting user before running a logic method."""
+
+    @wraps(method)
+    async def wrapper(self: LogicT, /, *args: Params.args, **kwargs: Params.kwargs) -> ResultT:
+        self.user = await self.get_user(only_user=True)
+        return await method(self, *args, **kwargs)
+
+    return wrapper
+
+
+def with_user(*method_names: str) -> Callable[[type[LogicT]], type[LogicT]]:
+    """Load the acting user for the named methods of a logic class."""
+
+    def decorate(cls: type[LogicT]) -> type[LogicT]:
+        for name in method_names:
+            setattr(cls, name, _load_user(getattr(cls, name)))
+        return cls
+
+    return decorate

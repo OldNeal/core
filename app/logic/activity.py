@@ -1,6 +1,7 @@
 from datetime import datetime, time, timedelta, timezone
 
 from app.db.models.item import InventoryDB
+from app.logic.base import with_user
 from app.exception.base import UserDontFind
 from app.exception.item import ItemDontFindException
 from config import settings
@@ -13,6 +14,12 @@ GET_ACTIVITY_POINTS_LIMIT_MESSAGE = 1200
 MIN_ACTIVITY_POINTS_QUESTION = 15
 
 
+@with_user(
+    'get_activity_points_message',
+    'get_activity_points_question',
+    'get_activity_points_count',
+    'get_activity_points_limit',
+)
 class ActivityLogic(ItemLogic):
 
     async def _activity_point_sketch(self):
@@ -53,7 +60,6 @@ class ActivityLogic(ItemLogic):
         return points, sum(item.quantity for item in stacks)
 
     async def get_activity_points_message(self, count: int = 1):
-        user = await self.get_user(self.user_id)
         now = datetime.now(timezone.utc)
         next_utc_midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=timezone.utc)
         seconds_until_reset = int((next_utc_midnight - now).total_seconds()) + 1
@@ -63,20 +69,19 @@ class ActivityLogic(ItemLogic):
             seconds_until_reset,
             GET_ACTIVITY_POINTS_LIMIT_MESSAGE
         )
-        points, total = await self.change_activity_points(user, points, 'награда за сообщения')
+        points, total = await self.change_activity_points(self.user, points, 'награда за сообщения')
         await self.dao.flush()
         self.botlog.get_activity_points(points, total, 'награда за сообщения')
         return AnswerActivityPoints(
-            user=self.return_query_body(user),
-            purpose=self.return_query_body(user),
+            user=self.return_query_body(self.user),
+            purpose=self.return_query_body(self.user),
             activity_points=total,
             get_activity_points=points,
         )
 
     async def get_activity_points_question(self, difficulty: int):
-        user = await self.get_user(self.user_id)
         points, total = await self.change_activity_points(
-            user,
+            self.user,
             MIN_ACTIVITY_POINTS_QUESTION * max(1, difficulty),
             'награда за правильный ответ на вопрос',
         )
@@ -98,16 +103,14 @@ class ActivityLogic(ItemLogic):
 
 
     async def get_activity_points_count(self):
-        user = await self.get_user(self.user_id)
-        return await self._activity_points_answer(user, user)
+        return await self._activity_points_answer(self.user, self.user)
 
     async def get_activity_points_limit(self):
-        user = await self.get_user(self.user_id)
         used, ttl = await self.store.activity.get_activity_points_limit(self.user_id)
         limit = GET_ACTIVITY_POINTS_LIMIT_MESSAGE
         return AnswerActivityPointsLimit(
-            user=self.return_query_body(user),
-            purpose=self.return_query_body(user),
+            user=self.return_query_body(self.user),
+            purpose=self.return_query_body(self.user),
             used=used,
             limit=limit,
             remaining=max(0, limit - used),

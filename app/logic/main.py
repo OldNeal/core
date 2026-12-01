@@ -1,59 +1,68 @@
-from app.logic.base import BaseLogic
-from app.validate.api.base import AnswerBaseInfo, QueryUserUpdate, AnswerUsersBody
+from functools import partial
+
+from fastapi import HTTPException
+from redis.exceptions import RedisError
+from sqlalchemy.exc import IntegrityError
+
+from app.logic.base import BaseLogic, with_user
+from app.validate.api.base import AnswerBaseInfo, AnswerChatBody, QueryUserUpdate, AnswerUsersBody
+from app.validate.api.chat import AnswerChatSetting, AnswerChatSettingValues, ChatSettingDefault, QueryChatUpdate
 from app.db.models.main import TgUserDB
 from app.exception.base import ParametrValidationException, UserDontFind
-from app.logic.setting import UserSetting
+from app.logic.setting import ChatSetting, UserSetting
 from app.validate.api.user import AnswerUserSetting, AnswerUserSettingValues, UserSettingDefault
 
+@with_user(
+    'settings',
+    'settings_values',
+    'settings_redact',
+    'settings_default',
+)
 class MainLogic(BaseLogic):
     async def settings(self):
-        user = await self.get_user()
-        setting = UserSetting(user.setting)
-        return AnswerUserSetting(user=self.return_query_body(user), settings=setting.validate)
+        setting = UserSetting(self.user.setting)
+        return AnswerUserSetting(user=self.return_query_body(self.user), settings=setting.validate)
 
     async def settings_values(self):
-        user = await self.get_user()
-        setting = UserSetting(user.setting)
-        return AnswerUserSettingValues(user=self.return_query_body(user), values=setting.values)
+        setting = UserSetting(self.user.setting)
+        return AnswerUserSettingValues(user=self.return_query_body(self.user), values=setting.values)
 
     async def settings_redact(self, parametrs: dict):
-        user = await self.get_user()
-        setting = UserSetting(user.setting)
+        setting = UserSetting(self.user.setting)
         setting.update(parametrs)
-        user.setting = setting.model_dump_db()
-        self.dao.user.update_obj(user, setting.model_dump())
+        self.user.setting = setting.model_dump_db()
+        self.dao.user.update_obj(self.user, setting.model_dump())
         await self.dao.flush()
-        return AnswerUserSetting(user=self.return_query_body(user), settings=setting.validate)
+        return AnswerUserSetting(user=self.return_query_body(self.user), settings=setting.validate)
 
     async def settings_default(self, default: UserSettingDefault):
-        user = await self.get_user()
-        setting = UserSetting(user.setting)
+        setting = UserSetting(self.user.setting)
         if default.is_all:
             setting.to_default()
-            user.setting = {}
-            user.name = None
-            user.emodzi = None
-            user.custom_emodzi_id = None
-            user.description = None
+            self.user.setting = {}
+            self.user.name = None
+            self.user.emodzi = None
+            self.user.custom_emodzi_id = None
+            self.user.description = None
         elif default.group:
-            user.setting = setting.to_default(default.group)
+            self.user.setting = setting.to_default(default.group)
             if default.group == 'appearance':
-                user.name = None
-                user.emodzi = None
-                user.custom_emodzi_id = None
-                user.description = None
+                self.user.name = None
+                self.user.emodzi = None
+                self.user.custom_emodzi_id = None
+                self.user.description = None
         elif default.parametr:
             if default.parametr in UserSetting._all_fields():
-                user.setting = dict(user.setting)
-                user.setting.pop(default.parametr, None)
+                self.user.setting = dict(self.user.setting)
+                self.user.setting.pop(default.parametr, None)
             elif default.parametr in {'name', 'emodzi', 'custom_emodzi_id', 'description'}:
-                setattr(user, default.parametr, None)
+                setattr(self.user, default.parametr, None)
             else:
                 setting.check_tag({default.parametr: None})
         else:
             raise ParametrValidationException('Укажите параметр, группу или is_all')
         await self.dao.flush()
-        return AnswerUserSetting(user=self.return_query_body(user), settings=setting.validate)
+        return AnswerUserSetting(user=self.return_query_body(self.user), settings=setting.validate)
 
     async def info(self):
         user =  await self.get_user()
@@ -95,6 +104,127 @@ class MainLogic(BaseLogic):
             raise UserDontFind()
         await self.store.user.cache_user(user.id, user.tg_id)
         return self.return_query_body(user)
+
+    async def update_chat(self, chat_id: int | None, data: QueryChatUpdate) -> AnswerChatBody:
+        telegram = data.telegram
+        created = False
+        if chat_id is None:
+            chat, created = await self.dao.chat.get_or_create_by_tg_id(telegram.tg_id)
+        else:
+            chat = await self.dao.chat.lock_by_id(chat_id)
+            if chat is None:
+                raise HTTPException(status_code=404, detail='Чат не найден')
+            if chat.tg_id is not None and chat.tg_id != telegram.tg_id:
+                raise HTTPException(status_code=409, detail='У чата уже есть другой Telegram ID')
+            if chat.tg_id is None:
+                chat.tg_id = telegram.tg_id
+                try:
+                    await self.dao.flush()
+                except IntegrityError as exc:
+                    if getattr(exc.orig, 'sqlstate', None) != '23505':
+                        raise
+                    raise HTTPException(status_code=409, detail='Telegram ID уже привязан к другому чату') from exc
+
+        if 'owner_id' in data.model_fields_set:
+            chat.owner_id = data.owner_id
+            try:
+                await self.dao.flush()
+            except IntegrityError as exc:
+                if getattr(exc.orig, 'sqlstate', None) != '23503':
+                    raise
+                raise HTTPException(status_code=404, detail='Владелец чата не найден') from exc
+
+        await self.dao.tgchat.upsert_info(**telegram.model_dump())
+        saved_chat_id = chat.id
+
+        async def cache_chat():
+            await self.store.chat.cache_chat(saved_chat_id, telegram.tg_id)
+
+        callbacks = self.dao.session.info.setdefault('after_commit', [])
+        callbacks.append(cache_chat)
+        if created:
+            async def log_chat_create():
+                self.botlog.chat_create(saved_chat_id, telegram.tg_id)
+
+            callbacks.append(log_chat_create)
+        return AnswerChatBody.from_chat(chat, telegram=telegram)
+
+    async def _chat_for_settings(self, chat_id: int | None, *, lock: bool = False):
+        if chat_id is None:
+            raise ParametrValidationException('Укажите заголовок chat_id')
+        if lock:
+            chat = await self.dao.chat.lock_by_id(chat_id)
+        else:
+            chat = await self.dao.chat.find_one_or_none_by_id(chat_id)
+        if chat is None:
+            raise HTTPException(status_code=404, detail='Чат не найден')
+        return chat
+
+    async def chat_settings(self, chat_id: int | None) -> AnswerChatSetting:
+        chat = await self._chat_for_settings(chat_id)
+        setting = ChatSetting(chat.setting)
+        return AnswerChatSetting(chat=AnswerChatBody.from_chat(chat), settings=setting.validate)
+
+    async def chat_settings_values(self, chat_id: int | None) -> AnswerChatSettingValues:
+        chat = await self._chat_for_settings(chat_id)
+        return AnswerChatSettingValues(chat=AnswerChatBody.from_chat(chat), values=ChatSetting(chat.setting).values)
+
+    async def chat_settings_redact(self, chat_id: int | None, parametrs: dict) -> AnswerChatSetting:
+        chat = await self._chat_for_settings(chat_id, lock=True)
+        setting = ChatSetting(chat.setting).update(parametrs)
+        chat.setting = setting.model_dump_db()
+        await self.dao.flush()
+        return AnswerChatSetting(chat=AnswerChatBody.from_chat(chat), settings=setting.validate)
+
+    async def chat_settings_default(self, chat_id: int | None, default: ChatSettingDefault) -> AnswerChatSetting:
+        if sum((default.is_all, default.group is not None, default.parametr is not None)) != 1:
+            raise ParametrValidationException('Укажите один параметр, группу или is_all')
+
+        chat = await self._chat_for_settings(chat_id, lock=True)
+        setting = ChatSetting(chat.setting)
+        if default.parametr is not None:
+            setting.check_tag({default.parametr: None})
+            setting.update({default.parametr: setting._field_default(default.parametr)})
+            chat.setting = setting.model_dump_db()
+        else:
+            if default.group is not None and not setting._group_fields(default.group):
+                raise ParametrValidationException('Группа настроек чата не найдена')
+            chat.setting = setting.to_default(default.group)
+        await self.dao.flush()
+        return AnswerChatSetting(chat=AnswerChatBody.from_chat(chat), settings=setting.validate)
+
+    async def _find_chat(self, chat_id: int | None, tg_id: int | None, *, lock: bool = False):
+        if chat_id is not None:
+            lookup = self.dao.chat.lock_by_id if lock else self.dao.chat.find_one_or_none_by_id
+            chat = await lookup(chat_id)
+        elif tg_id is not None:
+            chat = await self.dao.chat.query_by_tg_id(tg_id, lock=lock)
+        else:
+            raise ParametrValidationException('Укажите заголовок chat_id или параметр tg_id')
+        if chat is None or (tg_id is not None and chat.tg_id != tg_id):
+            raise HTTPException(status_code=404, detail='Чат не найден')
+        return chat
+
+    async def get_chat(self, chat_id: int | None, tg_id: int | None) -> AnswerChatBody:
+        chat = await self._find_chat(chat_id, tg_id)
+
+        try:
+            await self.store.chat.cache_chat(chat.id, chat.tg_id)
+        except RedisError:
+            self.botlog.logger.exception('Не удалось сохранить ID чата в Redis', chat_id=chat.id)
+
+        return AnswerChatBody.from_chat(chat)
+
+    async def delete_chat(self, chat_id: int | None, tg_id: int | None) -> AnswerChatBody:
+        chat = await self._find_chat(chat_id, tg_id, lock=True)
+        response = AnswerChatBody.from_chat(chat)
+        if chat.tg_id is not None:
+            await self.dao.tgchat.delete_many({'tg_id': chat.tg_id})
+        await self.dao.chat.delete_many({'id': chat.id})
+        self.dao.session.info.setdefault('after_commit', []).append(
+            partial(self.store.chat.delete_chat, chat.id, chat.tg_id),
+        )
+        return response
 
     async def search_users(
         self,

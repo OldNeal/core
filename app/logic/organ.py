@@ -1,10 +1,11 @@
-from app.logic.base import BaseLogic
+from app.logic.base import BaseLogic, with_user
 from app.validate.api.organ import AnswerOrganInfo, AnswerOrganGive, OrganInfo, ForButtons, AnswerAllOrganInfo, AnswerRedactRank, AnswerOrganSetting, AnswerOrganSettingValues, AnswerRedactTitul, AnswerOrganInfoDescription, AnswerOrganInfoMembers, AnswerMemberInfo, OrganSettingDefault, MemberInfo, UserDB
 from app.db.models.organ import MemberDB, OrganDB
 from app.db.models.main import UserDB
 from app.logic.setting import OrganSetting
 from app.exception.organ import DontMemberError, DontEnterPurposeError, ExistRankError, ALreadyOwnerError, ExistOrganError, InOneOrganError, ALreadyMemberError, OrganPermissioError, OrganPermissionNewRankError, HiddenOrganError, ClosenOrganError, OrganPermissionPurposeRankError, OrganHasOtherMembersError
 
+@with_user('member')
 class OrganLogic(BaseLogic):
     async def _notify_member(self, action, user, purpose, old_value=None, new_value=None):
         if user.id == purpose.id:
@@ -207,9 +208,8 @@ class OrganLogic(BaseLogic):
 
 
     async def member(self):
-        user = await self.get_user(only_user=True)
         purpose = await self.check_is_member()
-        return await self.return_member_info(user, purpose)
+        return await self.return_member_info(self.user, purpose)
 
     async def info(self, id: int | None = None):
         user = await self.get_user()

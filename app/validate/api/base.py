@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from app.db.models.main import UserDB
+from app.db.models.main import ChatDB, UserDB
 from datetime import datetime, timedelta
 from typing import Literal, Any
 
@@ -16,6 +16,38 @@ class TelegramBody(BaseBody):
     @property
     def name(self):
         return self.fullname or self.username
+
+class TelegramChatBody(TelegramBody):
+    tg_id: int = Field(ge=-(2**63), le=2**63 - 1)
+    type: str
+    fullname: str
+
+ChatSettingEditorRole = Literal['owner', 'admin', 'member']
+
+
+class ChatSettingValues(BaseAPIValidate):
+    redact_setting: ChatSettingEditorRole = 'admin'
+    auto_delete_messages: bool = False
+    message_ttl_minutes: int | None = Field(default=None, ge=0, le=1440)
+
+class AnswerChatBody(BaseAPIValidate):
+    chat_id: int
+    owner_id: int | None = None
+    is_ban: bool
+    telegram: TelegramChatBody | None = None
+    settings: ChatSettingValues
+
+    @classmethod
+    def from_chat(cls, chat: ChatDB, telegram: TelegramChatBody | None = None):
+        if telegram is None and chat.tg_chat is not None:
+            telegram = TelegramChatBody.model_validate(chat.tg_chat)
+        return cls(
+            chat_id=chat.id,
+            owner_id=chat.owner_id,
+            is_ban=chat.is_ban,
+            telegram=telegram,
+            settings=ChatSettingValues.model_validate(chat.setting or {}),
+        )
 
 class UserSettingValidate(BaseAPIValidate):
     hidden_top: bool 
@@ -56,6 +88,7 @@ class AnswerBaseBody(BaseAPIValidate):
 class AnswerBody(AnswerBaseBody):
     user: AnswerUserBody
     purpose: AnswerUserBody | None = None
+    chat: AnswerChatBody | None = None
 
 class BeyonderInfo(AnswerBaseBody):
     path_name: str | None = None

@@ -9,12 +9,13 @@ from app.validate.api.beyonder import (QueryBody,
                                        AnswerBeyonderList,
                                        AnswerBeyonderSistemInfo,
                                        AnswerStudyMethodAction)
+from app.api.chat_response import ChatResponseRoute
 from app.api.depends.session import get_session
 from app.service.beyonder import BeyonderService
 from datetime import datetime, timedelta
 from app.exception import get_exception_codes
 
-beyonder_router = APIRouter(prefix='/beyonder', tags=['beyonder'], responses=get_exception_codes(types=['beyonder', 'wiki']))
+beyonder_router = APIRouter(prefix='/beyonder', tags=['beyonder'], responses=get_exception_codes(types=['beyonder', 'wiki']), route_class=ChatResponseRoute)
 
 @beyonder_router.get('/info', response_model=AnswerBeyonderInfo)
 async def beyonder_info(

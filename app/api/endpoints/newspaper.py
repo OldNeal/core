@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 
+from app.api.chat_response import ChatResponseRoute
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.newspaper import NewsPaperService
@@ -19,6 +20,7 @@ from app.validate.api.newspaper import (
 )
 
 news_paper_router = APIRouter(
+    route_class=ChatResponseRoute,
     prefix="/newspaper",
     tags=["newspaper"],
     responses=get_exception_codes(types=["newspaper", "setting"]),

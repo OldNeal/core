@@ -68,6 +68,18 @@ class BotLog:
             'catch':True,
             'serialize':True
             }, 
+            {
+                'sink': LogPaths.chat / PurePath(self.chat_create_level.name.lower() + '_{time:YYYY-MM-DD}.log'),
+                'filter': log_filter(self.chat_create_level.no),
+                'level': self.chat_create_level.name,
+                'enqueue': True,
+                'format': self.log_format,
+                'catch': True,
+                'serialize': True,
+                'rotation': '10 MB',
+                'retention': '180 days',
+                'compression': 'zip',
+            },
         ] + [
             {
             "sink": LogPaths.beyonder / PurePath(f'{beyonder_logs.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
@@ -191,6 +203,7 @@ class BotLog:
         self.organ_handlers = self.create_levels_organ()
         self.newspaper_handlers = self.create_levels_newspaper()
         self.user_handlers = self.create_levels_user()
+        self.chat_create_level = self.logger.level('CHAT CREATE', no=56, color='<green>', icon='💬')
         self.question_handlers = self.create_levels_question()
         self.activtiy_handlers = self.create_levels_activity()
         self.promocode_handlers = self.create_levels_promocode()
@@ -201,6 +214,7 @@ class BotLog:
             + self.organ_handlers
             + self.newspaper_handlers
             + self.user_handlers
+            + [self.chat_create_level]
             + self.question_handlers
             + self.activtiy_handlers
             + self.promocode_handlers
@@ -342,6 +356,9 @@ class BotLog:
             'Создан пользователь',
             **kwargs | {'user_id': user_id, 'tg_id': tg_id},
         )
+
+    def chat_create(self, chat_id: int, tg_id: int):
+        self.logger.log('CHAT CREATE', 'Создан чат', chat_id=chat_id, tg_id=tg_id)
 
     def get_activity_points(self, points: int, all_points: int, reason: str | None = None, **kwargs):
         self.logger.log(

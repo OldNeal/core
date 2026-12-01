@@ -1,4 +1,4 @@
-from app.logic.base import BaseLogic
+from app.logic.base import BaseLogic, with_user
 from app.validate.api.newspaper import (
     AnswerAllNewsPaperInfo,
     AnswerNewsPaperInfo,
@@ -18,6 +18,16 @@ from app.logic.setting import NewsPaperSetting
 from app.validate.api.organ import OrganSettingDefault
 from app.validate.api.newspaper import AnswerNewsPaperSetting, AnswerNewsPaperSettingValues
 
+@with_user(
+    'news_papers_where_editor',
+    'news_papers_for_subscribe',
+    'news_papers',
+    'info',
+    'description',
+    'readers',
+    'reader',
+    'create',
+)
 class NewsPaperLogic(BaseLogic):
     def __init__(
         self,
@@ -162,9 +172,8 @@ class NewsPaperLogic(BaseLogic):
         )
 
     async def news_papers_where_editor(self, page: int | None = None, per_page: int = 5):
-        user = await self.get_user(self.user_id)
         papers, count = await self.dao.news_paper.get_for_user_paginated(
-            user.id,
+            self.user.id,
             page,
             per_page,
             editors_only=True,
@@ -176,9 +185,8 @@ class NewsPaperLogic(BaseLogic):
         )
 
     async def news_papers_for_subscribe(self, page: int | None = None, per_page: int = 5):
-        user = await self.get_user(self.user_id)
         papers, count = await self.dao.news_paper.get_for_subscribe_paginated(
-            user.id,
+            self.user.id,
             page,
             per_page,
         )
@@ -189,8 +197,7 @@ class NewsPaperLogic(BaseLogic):
         )
 
     async def news_papers(self, page: int | None = None, per_page: int = 5):
-        user = await self.get_user(self.user_id)
-        papers, count = await self.dao.news_paper.get_for_user_paginated(user.id, page, per_page)
+        papers, count = await self.dao.news_paper.get_for_user_paginated(self.user.id, page, per_page)
         return AnswerAllNewsPaperInfo(
             news_papers=await self.return_news_papers_info(papers),
             page=self.pagination(page, per_page, count),
@@ -207,26 +214,23 @@ class NewsPaperLogic(BaseLogic):
         )
 
     async def info(self):
-        user = await self.get_user(self.user_id)
         news_paper = await self.check_exist_news_paper(self.news_paper_id)
         return await self.return_news_paper_info(
-            user,
+            self.user,
             news_paper,
-            await self.return_for_buttons(user, news_paper=news_paper),
+            await self.return_for_buttons(self.user, news_paper=news_paper),
         )
 
     async def description(self):
-        user = await self.get_user(self.user_id)
         news_paper = await self.check_exist_news_paper(self.news_paper_id)
         return AnswerNewsPaperInfoDescription(
-            user=self.return_query_body(user),
+            user=self.return_query_body(self.user),
             id=news_paper.id,
             name=news_paper.name,
             description=news_paper.description,
         )
 
     async def readers(self, page: int | None = None, per_page: int = 5):
-        user = await self.get_user(self.user_id)
         news_paper = await self.check_exist_news_paper(self.news_paper_id)
         readers, count = await self.dao.reader.get_readers_by_paper_id_paginated(
             news_paper.id,
@@ -234,7 +238,7 @@ class NewsPaperLogic(BaseLogic):
             per_page,
         )
         return AnswerNewsPaperInfoReaders(
-            user=self.return_query_body(user),
+            user=self.return_query_body(self.user),
             id=news_paper.id,
             name=news_paper.name,
             readers=[await self.return_reader_info(reader, news_paper) for reader in readers],
@@ -243,7 +247,6 @@ class NewsPaperLogic(BaseLogic):
         )
 
     async def reader(self):
-        user = await self.get_user(only_user=True)
         purpose = await self.get_user(purpose_user_id=self.purpose_user_id)
         news_paper = await self.check_exist_news_paper(self.news_paper_id)
         await purpose.awaitable_attrs.readers
@@ -251,7 +254,7 @@ class NewsPaperLogic(BaseLogic):
         if reader is None:
             raise ReaderError()
         return AnswerReaderInfo(
-            user=self.return_query_body(user),
+            user=self.return_query_body(self.user),
             purpose=self.return_query_body(purpose),
             reader=ReaderInfo(
                 news_paper_name=news_paper.name,
@@ -259,7 +262,7 @@ class NewsPaperLogic(BaseLogic):
                 rank=reader.rank,
                 rank_name=reader.rank_name,
             ),
-            for_buttons=await self.return_for_buttons(user, purpose, news_paper),
+            for_buttons=await self.return_for_buttons(self.user, purpose, news_paper),
         )
 
 
@@ -267,13 +270,12 @@ class NewsPaperLogic(BaseLogic):
 
 
     async def create(self, name: str):
-        user = await self.get_user(self.user_id)
         news_paper = await self.dao.news_paper.add({"name": name})
-        await user.awaitable_attrs.readers
-        user.readers.append(ReaderDB(user=user, news_paper=news_paper, rank=AUTHOR_RANK))
+        await self.user.awaitable_attrs.readers
+        self.user.readers.append(ReaderDB(user=self.user, news_paper=news_paper, rank=AUTHOR_RANK))
         await self.dao.flush()
         self.botlog.newspaper_create(news_paper.name, news_paper.id)
-        return await self.return_news_paper_info(user, news_paper)
+        return await self.return_news_paper_info(self.user, news_paper)
 
     async def subscribe(self):
         user = await self.check_reader(self.user_id, self.news_paper_id, False)

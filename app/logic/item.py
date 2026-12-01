@@ -1,7 +1,7 @@
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
 from app.exception.base import UserDontFind
 from app.exception.item import ItemDontFindException, ItemQuantityException, ItemSelfTransferException
-from app.logic.base import BaseLogic
+from app.logic.base import BaseLogic, with_user
 from app.validate.api.item import (
     AnswerInventory,
     AnswerItemChange,
@@ -13,6 +13,7 @@ from app.validate.api.item import (
 MAX_STACK_QUANTITY = 2_147_483_647
 
 
+@with_user('inventory')
 class ItemLogic(BaseLogic):
     def _item_info(self, sketch: ItemSketchDB, quantity: int | None = None):
         return ItemInfo(
@@ -56,7 +57,6 @@ class ItemLogic(BaseLogic):
         return item
 
     async def inventory(self, page: int | None = None, per_page: int = 5):
-        user = await self.get_user(self.user_id, only_user=True)
         purpose = await self.get_user(self.purpose_user_id)
         inventory = purpose.inventory
         if inventory is None:
@@ -68,7 +68,7 @@ class ItemLogic(BaseLogic):
                 per_page,
             )
         return AnswerInventory(
-            user=self.return_query_body(user),
+            user=self.return_query_body(self.user),
             purpose=self.return_query_body(purpose),
             items=[self._item_info(sketch, quantity) for sketch, quantity in items],
             page=self.pagination(page, per_page, count),

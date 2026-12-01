@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, Path, Query
 from app.validate.api.base import QueryBody, AnswerBaseInfo
+from app.api.chat_response import ChatResponseRoute
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.organ import OrganService
 from app.validate.api.organ import AnswerOrganInfo, AnswerOrganGive, AnswerOrganSettingValues, AnswerAllOrganInfo, AnswerRedactRank, AnswerRedactTitul, AnswerOrganInfoDescription, AnswerOrganInfoMembers, AnswerMemberInfo, QueryOrganSetting, QueryOrganSettingDefault, AnswerOrganSetting
 
-organ_router = APIRouter(prefix='/organ', tags=['organ'], responses=get_exception_codes(types=['organ', 'setting']))
+organ_router = APIRouter(prefix='/organ', tags=['organ'], responses=get_exception_codes(types=['organ', 'setting']), route_class=ChatResponseRoute)
 
 @organ_router.post('/member', response_model=AnswerMemberInfo)
 async def organ_member(
