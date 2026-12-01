@@ -1,8 +1,12 @@
-from sqlalchemy import ForeignKey, Integer, ARRAY, BigInteger
+from sqlalchemy import ForeignKey, Integer, ARRAY, BigInteger, DateTime, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from decimal import Decimal, ROUND_HALF_DOWN
 from app.db.base import Base
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.db.models.main import UserDB
 from app.logic.seq import sequences
 
 class SequenceDB(Base):
@@ -76,7 +80,7 @@ class GreatAncientDB(Base):
 
 class BeyonderDB(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey('UserDB.id'))
-    user: Mapped[Base] = relationship('UserDB', uselist=False, lazy='select', back_populates='beyonder')
+    user: Mapped['UserDB'] = relationship('UserDB', uselist=False, lazy='select', back_populates='beyonder')
     seq_id: Mapped[int | None] = mapped_column(ForeignKey('SequenceDB.id'), nullable=True)
     seq: Mapped[SequenceDB] = relationship('SequenceDB', uselist=False, lazy='joined')
     ga_id: Mapped[int | None] = mapped_column(ForeignKey('GreatAncientDB.id'), nullable=True)
@@ -133,3 +137,26 @@ class BeyonderDB(Base):
 
     def rsp(self, paths: int | None = None):
         return self.seq.rsp if self.seq_number > -1 or paths is None else self.seq.rsp*paths
+
+
+class AdvancementDB(Base):
+    user_id: Mapped[int] = mapped_column(ForeignKey('UserDB.id', ondelete='CASCADE'))
+    user: Mapped['UserDB'] = relationship(back_populates='advancement_history')
+
+    old_seq_id: Mapped[int | None] = mapped_column(ForeignKey('SequenceDB.id'))
+    old_ga_id: Mapped[int | None] = mapped_column(ForeignKey('GreatAncientDB.id'))
+    new_seq_id: Mapped[int | None] = mapped_column(ForeignKey('SequenceDB.id'))
+    new_ga_id: Mapped[int | None] = mapped_column(ForeignKey('GreatAncientDB.id'))
+
+    old_seq: Mapped[SequenceDB | None] = relationship(foreign_keys=[old_seq_id], lazy='joined')
+    old_ga: Mapped[GreatAncientDB | None] = relationship(foreign_keys=[old_ga_id], lazy='joined')
+    new_seq: Mapped[SequenceDB | None] = relationship(foreign_keys=[new_seq_id], lazy='joined')
+    new_ga: Mapped[GreatAncientDB | None] = relationship(foreign_keys=[new_ga_id], lazy='joined')
+
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    operation: Mapped[str]
+    is_admin: Mapped[bool]
+    manual: Mapped[bool]
+    note: Mapped[str | None]
+
+    __table_args__ = (Index('ix_advancement_user_time', 'user_id', 'occurred_at', 'id'),)

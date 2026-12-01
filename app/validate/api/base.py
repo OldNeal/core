@@ -25,7 +25,7 @@ class TelegramChatBody(TelegramBody):
 ChatSettingEditorRole = Literal['owner', 'admin', 'member']
 
 
-class ChatSettingValues(BaseAPIValidate):
+class ChatSettingValidate(BaseAPIValidate):
     redact_setting: ChatSettingEditorRole = 'admin'
     auto_delete_messages: bool = False
     message_ttl_minutes: int | None = Field(default=None, ge=0, le=1440)
@@ -35,7 +35,7 @@ class AnswerChatBody(BaseAPIValidate):
     owner_id: int | None = None
     is_ban: bool
     telegram: TelegramChatBody | None = None
-    settings: ChatSettingValues
+    settings: ChatSettingValidate
 
     @classmethod
     def from_chat(cls, chat: ChatDB, telegram: TelegramChatBody | None = None):
@@ -46,7 +46,7 @@ class AnswerChatBody(BaseAPIValidate):
             owner_id=chat.owner_id,
             is_ban=chat.is_ban,
             telegram=telegram,
-            settings=ChatSettingValues.model_validate(chat.setting or {}),
+            settings=ChatSettingValidate.model_validate(chat.setting or {}),
         )
 
 class UserSettingValidate(BaseAPIValidate):
@@ -75,11 +75,7 @@ class AnswerUserBody(BaseAPIValidate):
 
     telegram: TelegramBody | None = None
 
-class QueryBody(BaseAPIValidate):
-    user_id: int
-    is_admin: bool = False
-
-class QueryUserUpdate(QueryBody):
+class QueryUserUpdate(BaseAPIValidate):
     telegram: TelegramBody | None = None
 
 class AnswerBaseBody(BaseAPIValidate):

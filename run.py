@@ -1,5 +1,5 @@
 from dark_swag import FastAPI
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from app.exception.base import BaseException
@@ -8,6 +8,7 @@ from app.redis.base import lifespan
 from app.redis.store import store
 import uvicorn, asyncio
 from app.api.endpoints.main import base_router
+from app.api.depends.chat import get_chat_settings
 from app.api.midlwares import LogMidlware
 from app.exception import BaseExceptionResponse, get_exception_codes
 from app.validate.api.base import AnswerMain
@@ -18,6 +19,7 @@ app = FastAPI(
     title=settings.TITLE,
     version=settings.VERSION,
     description=settings.DESCRIPTION,
+    dependencies=[Depends(get_chat_settings)],
     responses=get_exception_codes(types=['base']),
     docs_url=settings.docs_url,     
     redoc_url=settings.redoc_url,    

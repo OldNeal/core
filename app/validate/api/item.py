@@ -4,18 +4,16 @@ from app.validate.api.base import (
     AnswerBody,
     BaseAPIValidate,
     Page,
-    QueryBody,
 )
 
 
-class QueryItemChange(QueryBody):
+class QueryItemChange(BaseAPIValidate):
     purpose_user_id: int
     item_id: int
     quantity: int = Field(default=1, gt=0)
 
 
-class QueryItemTransfer(QueryBody):
-    user_id: int = Field(gt=0, le=2_147_483_647)
+class QueryItemTransfer(BaseAPIValidate):
     purpose_user_id: int = Field(gt=0, le=2_147_483_647)
     item_id: int = Field(gt=0, le=2_147_483_647)
     quantity: int = Field(default=1, gt=0, le=2_147_483_647)

@@ -1,7 +1,7 @@
-from sqlalchemy import String, ARRAY, BigInteger, ForeignKey, JSON, Integer
+from sqlalchemy import String, ARRAY, BigInteger, ForeignKey, JSON, Integer, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
-from app.db.models.beyonder import BeyonderDB
+from app.db.models.beyonder import AdvancementDB, BeyonderDB
 from app.db.models.organ import MemberDB
 from app.db.models.newspaper import ReaderDB
 from app.db.models.player import PlayerDB
@@ -29,9 +29,13 @@ class UserDB(Base):
     description: Mapped[str | None] = mapped_column(default=None)
     _setting: Mapped[dict | None] = mapped_column(JSON, name='setting', default={}, nullable=True)
     is_ban: Mapped[bool] = mapped_column(default=False)
+    advancement_restored: Mapped[bool] = mapped_column(server_default=false())
     
     tg_user: Mapped[TgUserDB | None] = relationship(TgUserDB, uselist=False, lazy='joined', primaryjoin="foreign(TgUserDB.tg_id) == UserDB.tg_id", cascade='all')
     beyonder: Mapped[BeyonderDB | None] = relationship('BeyonderDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
+    advancement_history: Mapped[list[AdvancementDB]] = relationship(
+        back_populates='user', cascade='all, delete-orphan', passive_deletes=True,
+    )
     member: Mapped[MemberDB | None] = relationship('MemberDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
     player: Mapped[PlayerDB | None] = relationship('PlayerDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
     readers: Mapped[list['ReaderDB']] = relationship('ReaderDB', uselist=True, lazy='select', back_populates='user', cascade='all, delete-orphan')

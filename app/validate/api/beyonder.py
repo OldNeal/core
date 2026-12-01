@@ -1,4 +1,6 @@
-from app.validate.api.base import AnswerBaseBody, UserDB, datetime, QueryBody, timedelta, Literal, BaseAPIValidate, AnswerBody, BeyonderInfo, ForButtons, Page
+from pydantic import AwareDatetime, BaseModel, Field
+
+from app.validate.api.base import AnswerBaseBody, UserDB, datetime, timedelta, Literal, BaseAPIValidate, AnswerBody, BeyonderInfo, ForButtons, Page
 from app.validate.api.wiki import AnswerPathInfo
 
 class Sequence(BaseAPIValidate):
@@ -83,3 +85,36 @@ class Points(AnswerBaseBody):
 
 class AnswerStudyMethodAction(AnswerBeyonderInfo):
     time: TimeRedact
+
+
+class AdvancementSequenceInput(BaseModel):
+    path_id: int = Field(gt=0)
+    number: int = Field(ge=-1, le=9)
+
+
+class CreateAdvancement(BaseAPIValidate):
+    occurred_at: AwareDatetime
+    old: AdvancementSequenceInput | None = None
+    new: AdvancementSequenceInput | None = None
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class AdvancementEntry(BaseModel):
+    id: int
+    user_id: int
+    occurred_at: datetime
+    old: Sequence | None
+    new: Sequence | None
+    operation: Literal['add', 'up', 'down', 'kill', 'manual']
+    is_admin: bool
+    manual: bool
+    note: str | None
+
+
+class AdvancementRestoreResult(BaseModel):
+    restored: int
+
+
+class AdvancementHistory(BaseModel):
+    entries: list[AdvancementEntry]
+    total: int

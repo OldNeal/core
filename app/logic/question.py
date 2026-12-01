@@ -2,7 +2,9 @@ import random
 from datetime import datetime, timedelta
 from functools import partial
 
+from app.logic.achievement import AchievementLogic
 from app.logic.activity import ActivityLogic
+from app.logging.achievement import QUESTION_AUTHOR_REWARD
 from app.validate.api.question import (
     AnswerAllQuestions,
     AnswerMyQuestions,
@@ -113,7 +115,8 @@ class QuestionLogic(ActivityLogic):
         author_id = self.check_is_not_none(self.purpose_user_id, self.user_id)
         # Telegram moderation sends the approver as the caller and the question author as the target.
         moderator_id = self.user_id if self.user_id != author_id else None
-        if moderator_id is not None and not await self.dao.user.lock_inventories(author_id, moderator_id):
+        owners = (author_id, moderator_id) if moderator_id is not None else (author_id,)
+        if author_id is not None and not await self.dao.user.lock_inventories(*owners):
             raise UserDontFind()
         user = await self.check_erudite(author_id)
         question = QuestionDB(
@@ -121,6 +124,7 @@ class QuestionLogic(ActivityLogic):
             description=data.question.description,
             difficulty=data.question.difficulty,
             tags=data.question.tags,
+            achievement_tracked=True,
         )
         await user.player.erudite.awaitable_attrs.questions
         user.player.erudite.questions.append(question)
@@ -135,6 +139,7 @@ class QuestionLogic(ActivityLogic):
         await self.dao.flush()
         if moderator_id is not None:
             await self.reward_question_moderator(moderator_id, question.difficulty)
+        await AchievementLogic(self.dao).record_question_created(user.id)
         self.botlog.question_create(question.id, user.id)
         return AnswerQuestion(
             user=self.return_query_body(user),
@@ -211,7 +216,7 @@ class QuestionLogic(ActivityLogic):
             key=self.store.question.hashs.AUTHOR_REWARD.format(user_id=author_user_id),
             contribution=answer_points * QUESTION_AUTHOR_REWARD_PERCENT,
             threshold=QUESTION_AUTHOR_PAYOUT_THRESHOLD,
-            reason='награда за правильные ответы на ваши вопросы',
+            reason=QUESTION_AUTHOR_REWARD,
         )
 
     async def reward_question_moderator(self, moderator_id: int, difficulty: int):
@@ -233,6 +238,9 @@ class QuestionLogic(ActivityLogic):
         if payout:
             user = await self.get_user(user_id)
             points, total = await self.change_activity_points(user, payout // 100, reason, notify=False)
+            tracked = reason == QUESTION_AUTHOR_REWARD
+            if tracked:
+                await AchievementLogic(self.dao).record_reward(user.id, reason, points)
             await self.dao.flush()
             session_info.setdefault('after_commit', []).append(partial(
                 self.store.message.save_activity_point_notification,
@@ -243,7 +251,9 @@ class QuestionLogic(ActivityLogic):
                 settings=user.setting,
                 separate=True,
             ))
-            self.botlog.get_activity_points(points, total, reason)
+            self.botlog.get_activity_points(
+                points, total, reason, recipient_user_id=user.id, achievement_tracked=tracked,
+            )
 
     async def answer_the_question(self, question_id: int, answer_id: int):
         question = await self.check_question(question_id)
@@ -251,6 +261,7 @@ class QuestionLogic(ActivityLogic):
         answer = question.answer_ids.get(answer_id)
         if answer is None:
             raise AnswerDontFindException()
+        achievements = AchievementLogic(self.dao)
         author_user_id = None
         if answer.is_correct and self.user_id is not None:
             author_player = await question.author.awaitable_attrs.player
@@ -258,6 +269,8 @@ class QuestionLogic(ActivityLogic):
             # Lock both owners in the same order before checking for repeat answers.
             if not await self.dao.user.lock_inventories(self.user_id, author_user_id):
                 raise UserDontFind()
+        elif self.user_id is not None:
+            await achievements.lock_user(self.user_id)
         user = await self.check_erudite(self.user_id)
         if answer.is_correct:
             last_answered_at = await self.dao.results_question.last_answered_at(
@@ -267,8 +280,11 @@ class QuestionLogic(ActivityLogic):
             if last_answered_at and last_answered_at > datetime.now() - timedelta(days=14):
                 raise QuestionAlreadyAnsweredException()
         await user.player.erudite.awaitable_attrs.results
-        user.player.erudite.results.append(ResultsQuestionDB(answer_id=answer_id))
+        user.player.erudite.results.append(
+            ResultsQuestionDB(answer_id=answer_id, achievement_difficulty=question.difficulty),
+        )
         await self.dao.flush()
+        await achievements.record_answer(user.id, question.difficulty, answer.is_correct)
         if answer.is_correct:
             activity_points, _ = await self.get_activity_points_question(question.difficulty)
             if author_user_id is not None and author_user_id != user.id:
@@ -298,10 +314,16 @@ class QuestionLogic(ActivityLogic):
         if answer is None:
             raise AnswerDontFindException()
 
+        achievements = AchievementLogic(self.dao)
+        if self.user_id is not None:
+            await achievements.lock_user(self.user_id)
         user = await self.check_erudite(self.user_id)
         await user.player.erudite.awaitable_attrs.results
-        user.player.erudite.results.append(ResultsQuestionDB(answer_id=answer.id))
+        user.player.erudite.results.append(
+            ResultsQuestionDB(answer_id=answer.id, achievement_difficulty=question.difficulty),
+        )
         await self.dao.flush()
+        await achievements.record_answer(user.id, question.difficulty, False)
         return AnswerQuestionAnswer(
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),

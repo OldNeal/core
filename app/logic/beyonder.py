@@ -1,6 +1,17 @@
 from app.exception.base import UserDontFind
 from app.logic.item import ItemLogic
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+from bisect import bisect_left
+from collections import defaultdict
+
+from fastapi.concurrency import run_in_threadpool
+
+from app.exception.beyonder import AdvancementAlreadyRestored
+from app.logging.beyonder import read_advancement_logs
+from app.validate.api.beyonder import AdvancementRestoreResult
+from config import admins
+from app.db.models.beyonder import AdvancementDB, GreatAncientDB, SequenceDB
 from app.exception.beyonder import SeqDontExistException, UpseqError, UpseqNotComeException, ALreadyBeyonderException, PathDontEnterException, SeqBusyException, HaveActivityPointsError, MethodActionFullStudyError
 from app.exception.wiki import DontSearchException
 from app.validate.api.beyonder import (AnswerTimeReplace, 
@@ -17,7 +28,11 @@ from app.validate.api.beyonder import (AnswerTimeReplace,
                                        SequenceInfo,
                                        TimeRedact,
                                        Point,
-                                       Points)
+                                       Points,
+                                       AdvancementEntry,
+                                       AdvancementHistory,
+                                       AdvancementSequenceInput,
+                                       CreateAdvancement)
 from app.logic.seq import sequences, sequence_list
 from app.logic.activity import ACTIVITY_POINTS_TAG, GET_ACTIVITY_POINTS_LIMIT_MESSAGE
 from app.db.models.item import InventoryDB
@@ -116,12 +131,16 @@ class BeyonderLogic(ItemLogic):
         user.beyonder = await self.dao.beyonder.add(new_bndr)
         await self.dao.flush()
         self.botlog.drink(path.name, path.id, user.beyonder.seq.number, user.beyonder.seq.id)
-        return AnswerRedactSeq(
+        answer = AnswerRedactSeq(
             user=await self.query_body(self.user_id),
             purpose=await self.query_body(user.id),
             new=Sequence(seq=user.beyonder.seq_name, number=user.beyonder.seq_number, path=path.name, path_id=path.id, ga_id=path.ga_id),
             operation='add',
         )
+        await self._record_advancement(
+            user.id, user.beyonder.seq, operation='add', new_ga=path.ga if seq == -1 else None,
+        )
+        return answer
   
     async def upseq(self, new_seq_number: int | None = None, path_name: str | None = None):
         user = await self.get_user(self.purpose_user_id, is_raise_not_beyonder=True)
@@ -162,43 +181,59 @@ class BeyonderLogic(ItemLogic):
         user.beyonder.study_points = 0
         await self.dao.flush()
         self.botlog.upseq(old_path.name, old_path.id, old_seq.number, old_seq.id, path.name, path.id, user.beyonder.seq.number, user.beyonder.seq.id)
-        return AnswerRedactSeq(
+        answer = AnswerRedactSeq(
             user=await self.query_body(self.user_id),
             purpose=await self.query_body(user.id),
             new=Sequence(seq=user.beyonder.seq_name, number=user.beyonder.seq_number, path=path.name, path_id=path.id, ga_id=path.ga_id),
             old=Sequence(seq=old_seq.name, number=old_seq.number, path=old_path.name, path_id=old_path.id, ga_id=old_path.ga_id),
             operation='up',
         )
+        await self._record_advancement(
+            user.id, new_seq, operation='up', old_seq=old_seq, new_ga=path.ga if new_seq_number == -1 else None,
+        )
+        return answer
     
     async def downseq(self, new_seq_number: int | None = None, path_name: str | None = None):
         self.check_permission()
         user = await self.get_user(self.purpose_user_id, is_raise_not_beyonder=True)
         if new_seq_number == None:
             new_seq_number = user.beyonder.seq_number + 1
-        self.check_exist_seq(new_seq_number)
+        if not 0 <= new_seq_number <= 10:
+            raise SeqDontExistException(seq=new_seq_number)
         old_seq = user.beyonder.seq
-        old_path = user.beyonder.seq.path
+        old_ga = user.beyonder.ga
+        old_path = old_seq.path
+        old_rank = old_ga if old_ga is not None else old_seq
         if path_name:
             path = await self.dao.path.query_by_name(path_name)
         else:
             path = user.beyonder.seq.path
         if path == None:
             raise DontSearchException(path_name=path_name)
-        if new_seq_number > 9:
+        new_seq = None
+        if new_seq_number == 10:
             user.beyonder = None
         else:
             new_seq = path.sequences.get(new_seq_number)
+            if new_seq is None:
+                raise SeqDontExistException(seq=new_seq_number)
             user.beyonder.seq = new_seq
             user.beyonder.ga = None
-        user.beyonder.next_upseq = await self.get_upseq_time(user.beyonder.seq_number, path.ga_id)
-        user.beyonder.study_points = 0
+            user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
+            user.beyonder.study_points = 0
         await self.dao.flush()
-        self.botlog.downseq(old_path.name, old_path.id, old_seq.number, old_seq.id, path.name, path.id, user.beyonder.seq.number, user.beyonder.seq.id)
+        await self._record_advancement(
+            user.id, new_seq, operation='down', old_seq=old_seq, old_ga=old_ga,
+        )
+        self.botlog.downseq(
+            old_path.name, old_path.id, old_rank.number, old_seq.id,
+            path.name, path.id, new_seq_number, new_seq.id if new_seq is not None else None,
+        )
         return AnswerRedactSeq(
             user=await self.query_body(self.user_id),
             purpose=await self.query_body(user.id),
             new=Sequence(seq=user.beyonder.seq_name, number=user.beyonder.seq_number, path=path.name, path_id=path.id, ga_id=path.ga_id) if user.beyonder else None,
-            old=Sequence(seq=old_seq.name, number=old_seq.number, path=old_path.name, path_id=old_path.id, ga_id=old_path.ga_id),
+            old=self._advancement_sequence(old_seq, old_ga),
             operation='down',
         )
 
@@ -267,8 +302,10 @@ class BeyonderLogic(ItemLogic):
             self.check_permission()
         user = await self.get_user(self.purpose_user_id, is_raise_not_beyonder=True)
         old_beyonder = user.beyonder
+        old_seq, old_ga = old_beyonder.seq, old_beyonder.ga
         user.beyonder = None
         await self.dao.flush()
+        await self._record_advancement(user.id, None, operation='kill', old_seq=old_seq, old_ga=old_ga)
         self.botlog.kill(old_beyonder.path_name, old_beyonder.seq.path_id, old_beyonder.seq.number, old_beyonder.seq.id)
         return AnswerBody(
             user=await self.query_body(self.user_id),
@@ -364,3 +401,125 @@ class BeyonderLogic(ItemLogic):
             operator='-',
             )
         ).to_query(user)
+
+    async def advancement_history(self, page: int, per_page: int) -> AdvancementHistory:
+        user_id = await self._advancement_user_id()
+        entries, total = await self.dao.advancement.list_for_user(user_id, page, per_page)
+        return AdvancementHistory(entries=[self._advancement_entry(entry) for entry in entries], total=total)
+
+    async def restore_advancement(self) -> AdvancementRestoreResult:
+        user_id = await self._advancement_user_id()
+        if not await self.dao.user.claim_advancement_restore(user_id):
+            raise AdvancementAlreadyRestored()
+
+        events = await run_in_threadpool(read_advancement_logs, user_id, admins)
+        existing = defaultdict(list)
+        for operation, old_id, new_id, timestamp in await self.dao.advancement.existing_events(user_id):
+            existing[operation, old_id, new_id].append(timestamp)
+        for timestamps in existing.values():
+            timestamps.sort()
+
+        sequence_ids = {
+            event[key]
+            for event in events
+            for key in ('old_seq_id', 'new_seq_id')
+            if event[key] is not None
+        }
+        records = await self.dao.sequence.select_for_ids(list(sequence_ids)) if sequence_ids else []
+        sequences = {sequence.id: sequence for sequence in records if sequence.path is not None}
+        entries = []
+        for event in events:
+            key = (event['operation'], event['old_seq_id'], event['new_seq_id'])
+            timestamps = existing[key]
+            timestamp = event['occurred_at']
+            tolerance = timedelta(seconds=5)
+            position = bisect_left(timestamps, timestamp - tolerance)
+            if position < len(timestamps) and timestamps[position] <= timestamp + tolerance:
+                timestamps.pop(position)
+                continue
+
+            old_id, new_id = event['old_seq_id'], event['new_seq_id']
+            if any(seq_id is not None and seq_id not in sequences for seq_id in (old_id, new_id)):
+                continue
+            event['old_ga_id'] = sequences[old_id].path.ga_id if event.pop('old_is_ga') and old_id else None
+            event['new_ga_id'] = sequences[new_id].path.ga_id if event.pop('new_is_ga') and new_id else None
+            entries.append(event)
+        if entries:
+            await self.dao.advancement.add_many(entries)
+        return AdvancementRestoreResult(restored=len(entries))
+
+    async def create_advancement(self, query: CreateAdvancement) -> AdvancementEntry:
+        self.check_permission()
+        user_id = await self._advancement_user_id()
+        old_seq, old_ga = await self._resolve_advancement_sequence(query.old) if query.old else (None, None)
+        new_seq, new_ga = await self._resolve_advancement_sequence(query.new)
+        entry = await self._record_advancement(
+            user_id, new_seq, operation='manual', old_seq=old_seq, old_ga=old_ga, new_ga=new_ga,
+            occurred_at=query.occurred_at, manual=True, note=query.note,
+        )
+        return self._advancement_entry(await self.dao.advancement.find_one_or_none_by_id(entry.id))
+
+    async def _record_advancement(
+        self,
+        user_id: int,
+        new_seq: SequenceDB | None,
+        *,
+        operation: Literal['add', 'up', 'down', 'kill', 'manual'],
+        old_seq: SequenceDB | None = None,
+        old_ga: GreatAncientDB | None = None,
+        new_ga: GreatAncientDB | None = None,
+        occurred_at: datetime | None = None,
+        manual: bool = False,
+        note: str | None = None,
+    ) -> AdvancementDB:
+        return await self.dao.advancement.add_dict({
+            'user_id': user_id,
+            'old_seq': old_seq,
+            'old_ga': old_ga,
+            'new_seq': new_seq,
+            'new_ga': new_ga,
+            'occurred_at': occurred_at if occurred_at is not None else datetime.now(UTC),
+            'operation': operation,
+            'is_admin': self.is_admin,
+            'manual': manual,
+            'note': note,
+        })
+
+    async def _advancement_user_id(self) -> int:
+        user_id = self.purpose_user_id
+        if user_id is None or not await self.dao.user.count({'id': user_id}):
+            raise UserDontFind()
+        return user_id
+
+    async def _resolve_advancement_sequence(self, selection: AdvancementSequenceInput) -> tuple[SequenceDB, GreatAncientDB | None]:
+        path = await self.dao.path.find_one_or_none_by_id(selection.path_id)
+        if path is None:
+            raise DontSearchException(path_id=selection.path_id)
+        sequence = path.god if selection.number == -1 else path.sequences.get(selection.number)
+        if sequence is None:
+            raise SeqDontExistException(seq=selection.number)
+        return sequence, path.ga if selection.number == -1 else None
+
+    @staticmethod
+    def _advancement_sequence(seq: SequenceDB, ga: GreatAncientDB | None) -> Sequence:
+        rank = ga if ga is not None else seq
+        return Sequence(
+            seq=rank.name,
+            number=rank.number,
+            path=seq.path.name,
+            path_id=seq.path.id,
+            ga_id=seq.path.ga_id,
+        )
+
+    def _advancement_entry(self, entry: AdvancementDB) -> AdvancementEntry:
+        return AdvancementEntry(
+            id=entry.id,
+            user_id=entry.user_id,
+            occurred_at=entry.occurred_at,
+            old=self._advancement_sequence(entry.old_seq, entry.old_ga) if entry.old_seq is not None else None,
+            new=self._advancement_sequence(entry.new_seq, entry.new_ga) if entry.new_seq is not None else None,
+            operation=entry.operation,
+            is_admin=entry.is_admin,
+            manual=entry.manual,
+            note=entry.note,
+        )

@@ -1,7 +1,10 @@
 from sqlalchemy import BigInteger, ForeignKey, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
+from typing import TYPE_CHECKING
 
+if TYPE_CHECKING:
+    from app.db.models.main import UserDB
 
 class ItemSketchDB(Base):
     name: Mapped[str]
@@ -45,7 +48,7 @@ class ItemDB(Base):
 
 class InventoryDB(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('UserDB.id'))
-    user: Mapped[Base] = relationship('UserDB', uselist=False, lazy='select', back_populates='inventory')
+    user: Mapped['UserDB'] = relationship('UserDB', uselist=False, lazy='select', back_populates='inventory')
     items: Mapped[list[ItemDB]] = relationship(
         'ItemDB',
         uselist=True,

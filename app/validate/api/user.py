@@ -1,4 +1,4 @@
-from app.validate.api.base import AnswerBody, QueryBody, BaseAPIValidate
+from app.validate.api.base import AnswerBody, BaseAPIValidate
 from app.validate.logic.setting import OrganSettingValidate
 
 
@@ -10,7 +10,7 @@ class AnswerUserSettingValues(AnswerBody):
     values: dict
 
 
-class QueryUserSetting(QueryBody):
+class QueryUserSetting(BaseAPIValidate):
     parametrs: dict
 
 
@@ -20,5 +20,5 @@ class UserSettingDefault(BaseAPIValidate):
     is_all: bool = False
 
 
-class QueryUserSettingDefault(QueryBody):
+class QueryUserSettingDefault(BaseAPIValidate):
     to_default: UserSettingDefault

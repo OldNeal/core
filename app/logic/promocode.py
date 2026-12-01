@@ -82,7 +82,7 @@ class PromoCodeLogic(BaseLogic):
             result = PromoCodeInfo.model_validate(promo)
         self.botlog.promocode_create(
             promo.id, promo.code, self.user_id,
-            settings=query.model_dump(exclude={'user_id', 'is_admin', 'items', 'code'}),
+            settings=query.model_dump(exclude={'items', 'code'}),
             items=[item.model_dump() for item in result.items],
         )
         return result
@@ -104,7 +104,7 @@ class PromoCodeLogic(BaseLogic):
             promo = await self._promo(id=promo_id)
             if promo.owner_id != self.user_id:
                 raise PermissionException()
-            changes = query.model_dump(exclude_unset=True, exclude={'user_id', 'is_admin'})
+            changes = query.model_dump(exclude_unset=True)
             old_setting = {name: getattr(promo, name) for name in changes}
             if 'activation_cooldown_seconds' in changes and changes['activation_cooldown_seconds'] is None:
                 raise PromoCodeSettingsException(message='Интервал должен быть числом секунд')

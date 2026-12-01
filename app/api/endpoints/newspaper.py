@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, Query
 
 from app.api.chat_response import ChatResponseRoute
+from app.api.depends.user import UserId
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.newspaper import NewsPaperService
-from app.validate.api.base import QueryBody
 from app.validate.api.newspaper import (
     AnswerAllNewsPaperInfo,
     AnswerNewsPaperInfo,
@@ -38,203 +38,205 @@ async def news_paper_search(
 
 @news_paper_router.post("/all", response_model=AnswerAllNewsPaperInfo)
 async def news_paper_all(
-    query: QueryBody,
+    user_id: UserId,
     page: int | None = Query(None, ge=0, description="Номер страницы"),
     per_page: int = Query(5, ge=1, description="Результатов на странице"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id).all(page, per_page)
+    return await NewsPaperService(session, user_id).all(page, per_page)
 
 @news_paper_router.post("/list", response_model=AnswerAllNewsPaperInfo)
 async def news_paper_list(
-    query: QueryBody,
+    user_id: UserId,
     page: int | None = Query(None, ge=0, description="Номер страницы"),
     per_page: int = Query(5, ge=1, description="Результатов на странице"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id).news_papers(page, per_page)
+    return await NewsPaperService(session, user_id).news_papers(page, per_page)
 
 @news_paper_router.post("/editors", response_model=AnswerAllNewsPaperInfo)
 async def news_paper_list_where_editor(
-    query: QueryBody,
+    user_id: UserId,
     page: int | None = Query(None, ge=0, description="Номер страницы"),
     per_page: int = Query(5, ge=1, description="Результатов на странице"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id).news_papers_where_editor(page, per_page)
+    return await NewsPaperService(session, user_id).news_papers_where_editor(page, per_page)
 
 @news_paper_router.post("/for_subscribe", response_model=AnswerAllNewsPaperInfo)
 async def news_paper_for_subscribe(
-    query: QueryBody,
+    user_id: UserId,
     page: int | None = Query(None, ge=0, description="Номер страницы"),
     per_page: int = Query(5, ge=1, description="Результатов на странице"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id).news_papers_for_subscribe(page, per_page)
+    return await NewsPaperService(session, user_id).news_papers_for_subscribe(page, per_page)
 
 @news_paper_router.post("/info", response_model=AnswerNewsPaperInfo)
 async def news_paper_info(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).info()
+    return await NewsPaperService(session, user_id, news_paper_id=id).info()
 
 @news_paper_router.post("/info/description", response_model=AnswerNewsPaperInfoDescription)
 async def news_paper_info_description(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session = Depends(get_session()),
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).description()
+    return await NewsPaperService(session, user_id, news_paper_id=id).description()
 
 
 @news_paper_router.post("/readers", response_model=AnswerNewsPaperInfoReaders)
 async def news_paper_readers(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     page: int | None = Query(None, ge=0, description="Номер страницы"),
     per_page: int = Query(5, ge=1, description="Результатов на странице"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).readers(page, per_page)
+    return await NewsPaperService(session, user_id, news_paper_id=id).readers(page, per_page)
 
 @news_paper_router.post("/reader", response_model=AnswerReaderInfo)
 async def news_paper_reader(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
-    user_id: int | None = Query(None, description="ID читателя"),
+    purpose_user_id: int | None = Query(None, description="ID читателя"),
     session = Depends(get_session())
 ):
     return await NewsPaperService(
         session,
-        query.user_id,
-        purpose_user_id=user_id,
+        user_id,
+        purpose_user_id=purpose_user_id,
         news_paper_id=id,
     ).reader()
 
 
 @news_paper_router.put("/create", response_model=AnswerNewsPaperInfo)
 async def news_paper_create(
-    query: QueryBody,
+    user_id: UserId,
     name: str = Query(description="Название новой газеты"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id).create(name)
+    return await NewsPaperService(session, user_id).create(name)
 
 
 @news_paper_router.patch("/delete", response_model=dict)
 async def news_paper_delete(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session=Depends(get_session()),
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).delete()
+    return await NewsPaperService(session, user_id, news_paper_id=id).delete()
 
 
 @news_paper_router.put("/subscribe", response_model=AnswerNewsPaperInfo)
 async def news_paper_subscribe(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).subscribe()
+    return await NewsPaperService(session, user_id, news_paper_id=id).subscribe()
 
 
 @news_paper_router.patch("/unsubscribe", response_model=AnswerNewsPaperInfo)
 async def news_paper_unsubscribe(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).unsubscribe()
+    return await NewsPaperService(session, user_id, news_paper_id=id).unsubscribe()
 
 
 @news_paper_router.post("/notify", response_model=AnswerNewsPaperInfoReaders)
 async def news_paper_notify(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     page: int | None = Query(None, ge=0, description="Номер страницы"),
     per_page: int = Query(5, ge=1, description="Результатов на странице"),
-    session = Depends(get_session())
+    session = Depends(get_session(), scope='function')
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).notify(page, per_page)
+    return await NewsPaperService(session, user_id, news_paper_id=id).notify(page, per_page)
 
 
 @news_paper_router.patch("/editor/make", response_model=AnswerRedactRank)
 async def news_paper_make_editor(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
-    user_id: int = Query(description="ID пользователя"),
+    purpose_user_id: int = Query(description="ID пользователя"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id, purpose_user_id=user_id, news_paper_id=id).make_editor()
+    return await NewsPaperService(session, user_id, purpose_user_id=purpose_user_id, news_paper_id=id).make_editor()
 
 
 @news_paper_router.patch("/editor/fire", response_model=AnswerRedactRank)
 async def news_paper_fire_editor(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
-    user_id: int = Query(description="ID пользователя"),
+    purpose_user_id: int = Query(description="ID пользователя"),
     session = Depends(get_session())
 ):
-    return await NewsPaperService(session, query.user_id, purpose_user_id=user_id, news_paper_id=id).fire_editor()
+    return await NewsPaperService(session, user_id, purpose_user_id=purpose_user_id, news_paper_id=id).fire_editor()
 
 @news_paper_router.post("/capture", response_model=AnswerNewsPaperInfo)
 async def news_paper_capture(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session=Depends(get_session()),
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).capture()
+    return await NewsPaperService(session, user_id, news_paper_id=id).capture()
 
 
 @news_paper_router.post("/give", response_model=AnswerNewsPaperGive)
 async def news_paper_give(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
-    user_id: int = Query(description="ID пользователя"),
+    purpose_user_id: int = Query(description="ID пользователя"),
     session=Depends(get_session()),
 ):
     return await NewsPaperService(
         session,
-        query.user_id,
-        purpose_user_id=user_id,
+        user_id,
+        purpose_user_id=purpose_user_id,
         news_paper_id=id,
     ).give()
 
 
 @news_paper_router.post("/settings", response_model=AnswerNewsPaperSetting)
 async def news_paper_settings(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session=Depends(get_session()),
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).settings()
+    return await NewsPaperService(session, user_id, news_paper_id=id).settings()
 
 
 @news_paper_router.post("/settings/values", response_model=AnswerNewsPaperSettingValues)
 async def news_paper_settings_values(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(description="ID газеты"),
     session=Depends(get_session()),
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).settings_values()
+    return await NewsPaperService(session, user_id, news_paper_id=id).settings_values()
 
 
 @news_paper_router.patch("/settings/redact", response_model=AnswerNewsPaperSetting)
 async def news_paper_settings_redact(
+    user_id: UserId,
     query: QueryNewsPaperSetting,
     id: int = Query(description="ID газеты"),
     session=Depends(get_session()),
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).settings_redact(query.parametrs)
+    return await NewsPaperService(session, user_id, news_paper_id=id).settings_redact(query.parametrs)
 
 
 @news_paper_router.patch("/settings/default", response_model=AnswerNewsPaperSetting)
 async def news_paper_settings_default(
+    user_id: UserId,
     query: QueryNewsPaperSettingDefault,
     id: int = Query(description="ID газеты"),
     session=Depends(get_session()),
 ):
-    return await NewsPaperService(session, query.user_id, news_paper_id=id).settings_default(query.to_default)
+    return await NewsPaperService(session, user_id, news_paper_id=id).settings_default(query.to_default)

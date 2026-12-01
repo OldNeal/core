@@ -1,5 +1,6 @@
 from app.logic.beyonder import BeyonderLogic
 from app.service.base import BaseService
+from app.validate.api.beyonder import CreateAdvancement
 
 class BeyonderService(BaseService):
     def __init__(self, session, user_id: int | None = None, purpose_user_id: int | None = None, is_admin: bool = False):
@@ -38,3 +39,12 @@ class BeyonderService(BaseService):
 
     async def list(self, path_id: int, page: int | None = None, per_page: int = 5):
         return await self.logic.list(path_id, page, per_page)
+
+    async def advancement_history(self, page: int, per_page: int):
+        return await self.logic.advancement_history(page, per_page)
+
+    async def restore_advancement(self):
+        return await self.logic.restore_advancement()
+
+    async def create_advancement(self, query: CreateAdvancement):
+        return await self.logic.create_advancement(query)

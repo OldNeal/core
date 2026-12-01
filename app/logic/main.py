@@ -70,7 +70,7 @@ class MainLogic(BaseLogic):
         return AnswerBaseInfo(user=body, purpose=body).to_query(user)
 
     async def update(self, data: QueryUserUpdate):
-        user = await self.dao.user.query_by_user_id(data.user_id)
+        user = await self.dao.user.query_by_user_id(self.user_id) if self.user_id is not None else None
         if user is None and data.telegram:
             user = await self.dao.user.query_by_tg_id(data.telegram.tg_id)
         created = user is None

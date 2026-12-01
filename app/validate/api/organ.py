@@ -1,4 +1,4 @@
-from app.validate.api.base import datetime, Literal, BaseAPIValidate, Any, AnswerBody, AnswerBaseBody, QueryBody, MemberInfo, UserDB, ForButtons, Page
+from app.validate.api.base import datetime, Literal, BaseAPIValidate, Any, AnswerBody, AnswerBaseBody, MemberInfo, UserDB, ForButtons, Page
 from app.validate.logic.setting import OrganSettingValidate
 
 class AnswerOrganInfoBase(AnswerBaseBody):
@@ -48,7 +48,7 @@ class AnswerOrganSetting(AnswerBody):
 class AnswerOrganSettingValues(AnswerBody):
     values: dict
 
-class QueryOrganSetting(QueryBody):
+class QueryOrganSetting(BaseAPIValidate):
     parametrs: dict
 
 class OrganSettingDefault(BaseAPIValidate):
@@ -56,7 +56,7 @@ class OrganSettingDefault(BaseAPIValidate):
     group: str | None = None
     is_all: bool = False
 
-class QueryOrganSettingDefault(QueryBody):
+class QueryOrganSettingDefault(BaseAPIValidate):
     to_default: OrganSettingDefault
 
 class AnswerOrganGive(AnswerBody):

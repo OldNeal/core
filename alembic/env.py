@@ -6,7 +6,8 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.db.base import Base, DATABASE_URL
-from app.db.models.beyonder import BeyonderDB, PathDB, SequenceDB, GreatAncientDB
+from app.db.models.achievement import UserActivityDayDB, UserMetricsDB
+from app.db.models.beyonder import AdvancementDB, BeyonderDB, PathDB, SequenceDB, GreatAncientDB
 from app.db.models.main import TgChatDB, TgUserDB, UserDB, ChatDB
 from app.db.models.organ import OrganDB, MemberDB
 from app.db.models.newspaper import NewsPaperDB, ReaderDB

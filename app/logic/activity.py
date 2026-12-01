@@ -1,12 +1,14 @@
 from datetime import datetime, time, timedelta, timezone
 
 from app.db.models.item import InventoryDB
+from app.logic.achievement import AchievementLogic
 from app.logic.base import with_user
 from app.exception.base import UserDontFind
 from app.exception.item import ItemDontFindException
 from config import settings
 from app.validate.api.base import AnswerActivityPoints, AnswerActivityPointsLimit, AnswerActivityPointsGlobalLimitReset
 from app.logic.item import ItemLogic
+from app.logging.achievement import ANSWER_REWARD, MESSAGE_REWARD
 
 ACTIVITY_POINTS_TAG = 'activity_point'
 ACTIVITY_POINTS_MESSAGE = 10
@@ -69,9 +71,10 @@ class ActivityLogic(ItemLogic):
             seconds_until_reset,
             GET_ACTIVITY_POINTS_LIMIT_MESSAGE
         )
-        points, total = await self.change_activity_points(self.user, points, 'награда за сообщения')
+        points, total = await self.change_activity_points(self.user, points, MESSAGE_REWARD)
+        await AchievementLogic(self.dao).record_reward(self.user.id, MESSAGE_REWARD, points, message_count=count)
         await self.dao.flush()
-        self.botlog.get_activity_points(points, total, 'награда за сообщения')
+        self.botlog.get_activity_points(points, total, MESSAGE_REWARD, recipient_user_id=self.user.id, achievement_tracked=True)
         return AnswerActivityPoints(
             user=self.return_query_body(self.user),
             purpose=self.return_query_body(self.user),
@@ -83,10 +86,11 @@ class ActivityLogic(ItemLogic):
         points, total = await self.change_activity_points(
             self.user,
             MIN_ACTIVITY_POINTS_QUESTION * max(1, difficulty),
-            'награда за правильный ответ на вопрос',
+            ANSWER_REWARD,
         )
+        await AchievementLogic(self.dao).record_reward(self.user.id, ANSWER_REWARD, points)
         await self.dao.flush()
-        self.botlog.get_activity_points(points, total, 'награда за правильный ответ на вопрос')
+        self.botlog.get_activity_points(points, total, ANSWER_REWARD, recipient_user_id=self.user.id, achievement_tracked=True)
         return points, total
 
     async def reset_activity_points_limit(self, purpose_user_id: int):

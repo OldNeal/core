@@ -1,4 +1,5 @@
 from app.logic.base import BaseLogic, with_user
+from app.logic.achievement import AchievementLogic
 from app.validate.api.newspaper import (
     AnswerAllNewsPaperInfo,
     AnswerNewsPaperInfo,
@@ -381,7 +382,7 @@ class NewsPaperLogic(BaseLogic):
             page,
             per_page,
         )
-        return AnswerNewsPaperInfoReaders(
+        result = AnswerNewsPaperInfoReaders(
             user=self.return_query_body(user),
             id=news_paper.id,
             name=news_paper.name,
@@ -389,6 +390,9 @@ class NewsPaperLogic(BaseLogic):
             page=self.pagination(page, per_page, count),
             count=count,
         )
+        if page is None or page == 0:
+            await AchievementLogic(self.dao).record_newspaper_notify(user.id)
+        return result
 
     async def redact_rank(self, is_make: bool):
         user, news_paper = await self.check_permission(self.news_paper_id, permission_rank=AUTHOR_RANK)

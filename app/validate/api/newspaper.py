@@ -1,4 +1,4 @@
-from app.validate.api.base import AnswerBody, AnswerBaseBody, QueryBody, ReaderInfo, ForButtons, Page
+from app.validate.api.base import AnswerBody, AnswerBaseBody, ReaderInfo, ForButtons, Page, BaseAPIValidate
 from app.validate.logic.setting import OrganSettingValidate
 from app.validate.api.organ import OrganSettingDefault
 
@@ -48,8 +48,8 @@ class AnswerNewsPaperSetting(AnswerBody):
 class AnswerNewsPaperGive(AnswerBody):
     pass
 
-class QueryNewsPaperSetting(QueryBody):
+class QueryNewsPaperSetting(BaseAPIValidate):
     parametrs: dict
 
-class QueryNewsPaperSettingDefault(QueryBody):
+class QueryNewsPaperSettingDefault(BaseAPIValidate):
     to_default: OrganSettingDefault

@@ -1,7 +1,8 @@
 from app.db.dao.base import BaseDAO, AsyncSession
+from app.db.dao.achievement import UserMetricsDAO
 from app.db.dao.promocode import PromoCodeDAO
 from app.db.models.main import ChatDB, UserDB, TgChatDB, TgUserDB
-from app.db.models.beyonder import BeyonderDB, PathDB, SequenceDB, GreatAncientDB
+from app.db.models.beyonder import AdvancementDB, BeyonderDB, PathDB, SequenceDB, GreatAncientDB
 from app.db.models.organ import OrganDB, MemberDB
 from app.db.models.newspaper import NewsPaperDB, ReaderDB, EDITOR_RANK
 from app.db.models.player import PlayerDB
@@ -16,6 +17,15 @@ from datetime import datetime, date
 
 class UserDAO(BaseDAO[UserDB]):
     model = UserDB
+
+    async def claim_advancement_restore(self, user_id: int) -> bool:
+        statement = (
+            update(UserDB)
+            .where(UserDB.id == user_id, UserDB.advancement_restored.is_(False))
+            .values(advancement_restored=True)
+            .returning(UserDB.id)
+        )
+        return await self.session.scalar(statement) is not None
     load = [joinedload(model.beyonder).joinedload(BeyonderDB.seq).joinedload(SequenceDB.path).joinedload(PathDB.god)]
 
     def _search_users_query(
@@ -245,6 +255,30 @@ class TgUserDAO(BaseDAO[TgUserDB]):
 
     async def query_by_tg_id(self, tg_id: int):
         return await self.find_one_or_none({'tg_id':tg_id})
+
+class AdvancementDAO(BaseDAO[AdvancementDB]):
+    model = AdvancementDB
+
+    async def existing_events(self, user_id: int):
+        statement = select(
+            AdvancementDB.operation, AdvancementDB.old_seq_id,
+            AdvancementDB.new_seq_id, AdvancementDB.occurred_at,
+        ).where(AdvancementDB.user_id == user_id)
+        return (await self.session.execute(statement)).all()
+    load = [
+        joinedload(model.old_seq).joinedload(SequenceDB.path).joinedload(PathDB.god),
+        joinedload(model.new_seq).joinedload(SequenceDB.path).joinedload(PathDB.god),
+    ]
+
+    async def list_for_user(self, user_id: int, page: int, per_page: int):
+        query = (
+            select(self.model)
+            .options(*self.load)
+            .where(self.model.user_id == user_id)
+            .order_by(self.model.occurred_at.desc(), self.model.id.desc())
+        )
+        return await self.paginate(query, page, per_page)
+
 
 class BeyonderDAO(BaseDAO[BeyonderDB]):
     model = BeyonderDB
@@ -954,6 +988,7 @@ class ItemDAO(BaseDAO[ItemDB]):
         return (await self.session.execute(query)).all(), count
 
 
+
 class DAO:
     def __init__(self, session: AsyncSession):
         if type(session) != AsyncSession:
@@ -964,6 +999,8 @@ class DAO:
         self.tgchat = TgChatDAO(self.session)
         self.tguser = TgUserDAO(self.session)
         self.beyonder = BeyonderDAO(self.session)
+        self.advancement = AdvancementDAO(self.session)
+        self.user_metrics = UserMetricsDAO(self.session)
         self.path = PathDAO(self.session)
         self.sequence = SequenceDAO(self.session)
         self.greatancient = GreatAncientDAO(self.session)

@@ -1,6 +1,26 @@
 from typing import Annotated
 
 from fastapi import Depends, Header, Request
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
+
+from app.validate.api.base import ChatSettingValidate
+
+
+async def get_chat_settings(
+    request: Request,
+    chat_settings: Annotated[
+        str | None,
+        Header(convert_underscores=False, description='Настройки чата в формате JSON (ChatSettingValidate)'),
+    ] = None,
+) -> ChatSettingValidate | None:
+    try:
+        settings = ChatSettingValidate.model_validate_json(chat_settings) if chat_settings is not None else None
+    except ValidationError as exc:
+        errors = [dict(error, loc=('header', 'chat_settings', *error['loc'])) for error in exc.errors()]
+        raise RequestValidationError(errors) from exc
+    request.state.chat_settings = settings
+    return settings
 
 
 def get_chat_id(

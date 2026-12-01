@@ -1,6 +1,10 @@
 from sqlalchemy import String, BigInteger, ForeignKey, Numeric, JSON, inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.db.models.main import UserDB
 
 class OrganDB(Base):
     name: Mapped[str] = mapped_column(String(50))
@@ -50,7 +54,7 @@ class OrganDB(Base):
 
 class MemberDB(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('UserDB.id'))
-    user: Mapped[Base] = relationship('UserDB', uselist=False, lazy='select', back_populates='member')
+    user: Mapped['UserDB'] = relationship('UserDB', uselist=False, lazy='select', back_populates='member')
     titul: Mapped[str | None] = mapped_column(String(30))
     organ_id: Mapped[int] = mapped_column(ForeignKey('OrganDB.id'))
     organ: Mapped[OrganDB] = relationship('OrganDB', uselist=False, lazy='joined')

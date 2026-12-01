@@ -1,6 +1,10 @@
 from sqlalchemy import String, BigInteger, ForeignKey, Numeric, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.db.models.main import UserDB
 
 AUTHOR_RANK = 0
 EDITOR_RANK = 1
@@ -47,7 +51,7 @@ class NewsPaperDB(Base):
 
 class ReaderDB(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('UserDB.id'))
-    user: Mapped[Base] = relationship('UserDB', uselist=False, lazy='select', back_populates='readers')
+    user: Mapped['UserDB'] = relationship('UserDB', uselist=False, lazy='select', back_populates='readers')
     titul: Mapped[str | None] = mapped_column(String(30))
     news_paper_id: Mapped[int] = mapped_column(ForeignKey('NewsPaperDB.id'))
     news_paper: Mapped[NewsPaperDB] = relationship('NewsPaperDB', uselist=False, lazy='joined', back_populates='readers')

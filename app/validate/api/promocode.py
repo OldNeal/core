@@ -3,7 +3,7 @@ from datetime import datetime
 from pydantic import Field, StringConstraints, model_validator
 from typing import Annotated
 
-from app.validate.api.base import AnswerBaseBody, BaseAPIValidate, Page, QueryBody
+from app.validate.api.base import AnswerBaseBody, BaseAPIValidate, Page
 from app.validate.api.item import ItemInfo
 
 
@@ -15,7 +15,7 @@ class PromoCodeReward(BaseAPIValidate):
     quantity: int = Field(gt=0, description='Количество за одну активацию')
 
 
-class QueryPromoCodeCreate(QueryBody):
+class QueryPromoCodeCreate(BaseAPIValidate):
     code: PromoCode
     items: list[PromoCodeReward] = Field(min_length=1)
     total_activation_limit: int = Field(default=1, gt=0, le=2147483647)
@@ -35,17 +35,17 @@ class QueryPromoCodeCreate(QueryBody):
         return self
 
 
-class QueryPromoCodeSettings(QueryBody):
+class QueryPromoCodeSettings(BaseAPIValidate):
     total_activation_limit: int | None = Field(default=None, ge=0, le=2147483647)
     user_activation_limit: int | None = Field(default=None, ge=0, le=2147483647)
     activation_cooldown_seconds: int | None = Field(default=None, ge=0, le=2147483647)
 
 
-class QueryPromoCodeActivate(QueryBody):
+class QueryPromoCodeActivate(BaseAPIValidate):
     code: PromoCode
 
 
-class QueryPromoCodeExists(QueryBody):
+class QueryPromoCodeExists(BaseAPIValidate):
     code: PromoCode
 
 

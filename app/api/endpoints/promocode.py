@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, Query
 
+from app.api.depends.user import UserId
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.promocode import PromoCodeService
-from app.validate.api.base import QueryBody
 from app.validate.api.promocode import (
     AnswerPromoCodeActivation, AnswerPromoCodes, PromoCodeInfo, QueryPromoCodeActivate,
     QueryPromoCodeCreate, QueryPromoCodeSettings, QueryPromoCodeExists, AnswerPromoCodeExists,
@@ -19,10 +19,11 @@ promocode_router = APIRouter(
 
 @promocode_router.post('/exists', response_model=AnswerPromoCodeExists)
 async def promocode_exists(
+    user_id: UserId,
     query: QueryPromoCodeExists,
     session=Depends(get_session()),
 ):
-    return await PromoCodeService(session, query.user_id).exists(query.code)
+    return await PromoCodeService(session, user_id).exists(query.code)
 
 
 @promocode_router.put(
@@ -30,10 +31,11 @@ async def promocode_exists(
     response_model=PromoCodeInfo,
 )
 async def promocode_create(
+    user_id: UserId,
     query: QueryPromoCodeCreate,
     session=Depends(get_session()),
 ):
-    return await PromoCodeService(session, query.user_id).create(query)
+    return await PromoCodeService(session, user_id).create(query)
 
 
 @promocode_router.post(
@@ -41,12 +43,12 @@ async def promocode_create(
     response_model=AnswerPromoCodes,
 )
 async def promocode_list(
-    query: QueryBody,
+    user_id: UserId,
     page: int | None = Query(None, ge=0, description='Номер страницы'),
     per_page: int = Query(5, ge=1, description='Результатов на странице'),
     session=Depends(get_session()),
 ):
-    return await PromoCodeService(session, query.user_id).list_owned(page, per_page)
+    return await PromoCodeService(session, user_id).list_owned(page, per_page)
 
 
 @promocode_router.post(
@@ -54,11 +56,11 @@ async def promocode_list(
     response_model=PromoCodeInfo,
 )
 async def promocode_info(
-    query: QueryBody,
+    user_id: UserId,
     id: int = Query(gt=0, description='ID промокода'),
     session=Depends(get_session()),
 ):
-    return await PromoCodeService(session, query.user_id).info(id)
+    return await PromoCodeService(session, user_id).info(id)
 
 
 @promocode_router.patch(
@@ -66,11 +68,12 @@ async def promocode_info(
     response_model=PromoCodeInfo,
 )
 async def promocode_settings_redact(
+    user_id: UserId,
     query: QueryPromoCodeSettings,
     id: int = Query(gt=0, description='ID промокода'),
     session=Depends(get_session()),
 ):
-    return await PromoCodeService(session, query.user_id).settings_redact(id, query)
+    return await PromoCodeService(session, user_id).settings_redact(id, query)
 
 
 @promocode_router.post(
@@ -78,7 +81,8 @@ async def promocode_settings_redact(
     response_model=AnswerPromoCodeActivation,
 )
 async def promocode_activate(
+    user_id: UserId,
     query: QueryPromoCodeActivate,
     session=Depends(get_session()),
 ):
-    return await PromoCodeService(session, query.user_id).activate(query.code)
+    return await PromoCodeService(session, user_id).activate(query.code)

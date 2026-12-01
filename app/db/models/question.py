@@ -1,6 +1,10 @@
-from sqlalchemy import String, BigInteger, ForeignKey, Numeric, JSON, inspect, ARRAY
+from sqlalchemy import String, BigInteger, ForeignKey, Numeric, JSON, inspect, ARRAY, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.db.models.player import PlayerDB
 
 class QuestionDB(Base):
     body: Mapped[str]
@@ -9,6 +13,7 @@ class QuestionDB(Base):
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default='[]')
     is_hidden: Mapped[bool] = mapped_column(default=False, server_default='false', nullable=False)
     is_deleted: Mapped[bool] = mapped_column(default=False, server_default='false', nullable=False)
+    achievement_tracked: Mapped[bool] = mapped_column(server_default=false())
     author_id: Mapped[int] = mapped_column(ForeignKey('EruditeDB.id'), default=None)
     author: Mapped['EruditeDB'] = relationship('EruditeDB', uselist=False, lazy='joined', back_populates='questions')
     answers: Mapped[list['AnswerQuestionDB']] = relationship('AnswerQuestionDB', uselist=True, lazy='joined', back_populates='question', cascade='all, delete-orphan')
@@ -28,6 +33,7 @@ class AnswerQuestionDB(Base):
 
 class ResultsQuestionDB(Base):
     __tablename__ = 'ResultsQuizDB'
+    achievement_difficulty: Mapped[int | None]
 
     erudite_id: Mapped[int] = mapped_column(ForeignKey('EruditeDB.id'))    
     erudite: Mapped['EruditeDB | None'] = relationship('EruditeDB', uselist=False, lazy='joined', back_populates='results')
@@ -36,6 +42,6 @@ class ResultsQuestionDB(Base):
 
 class EruditeDB(Base):
     player_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('PlayerDB.id'))
-    player: Mapped[Base] = relationship('PlayerDB', uselist=False, lazy='select', back_populates='erudite')
+    player: Mapped['PlayerDB'] = relationship('PlayerDB', uselist=False, lazy='select', back_populates='erudite')
     results: Mapped[list[ResultsQuestionDB]] = relationship('ResultsQuestionDB', uselist=True, lazy='select', cascade='all, delete-orphan')
     questions: Mapped[list['QuestionDB']] = relationship('QuestionDB', uselist=True, lazy='select', back_populates='author', cascade='all')

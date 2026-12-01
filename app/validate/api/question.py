@@ -1,5 +1,5 @@
 from pydantic import Field
-from app.validate.api.base import AnswerBaseBody, AnswerBody, BaseAPIValidate, Page, QueryBody
+from app.validate.api.base import AnswerBaseBody, AnswerBody, BaseAPIValidate, Page
 
 class QustionBase(BaseAPIValidate):
     body: str
@@ -11,7 +11,7 @@ class QuestionCreate(QustionBase):
     correct_answers: list[str]
     incorrect_answers: list[str]
 
-class QueryQuestionCreate(QueryBody):
+class QueryQuestionCreate(BaseAPIValidate):
     purpose_user_id: int | None = None
     question: QuestionCreate
 
@@ -29,7 +29,7 @@ class QuestionUpdate(BaseAPIValidate):
     is_hidden: bool | None = None
     answers: list[QuestionAnswerUpdate] | None = None
 
-class QueryQuestionUpdate(QueryBody):
+class QueryQuestionUpdate(BaseAPIValidate):
     question: QuestionUpdate
 
 class QuestionAnswer(BaseAPIValidate):

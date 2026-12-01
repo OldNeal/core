@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query
-from app.validate.api.base import QueryBody, AnswerBaseInfo
+from app.validate.api.base import AnswerBaseInfo
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.stats import StatsService

@@ -466,7 +466,7 @@ class BotLog:
 
     def downseq(self, 
               old_path_name: str, old_path_id: int, old_seq: int, old_seq_id: int, 
-              new_path_name: str, new_path_id: int, new_seq: int, new_seq_id: int,
+              new_path_name: str, new_path_id: int, new_seq: int, new_seq_id: int | None,
               **kwargs
               ):
         self.logger.log(

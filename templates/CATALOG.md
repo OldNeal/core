@@ -165,7 +165,7 @@
 [Схемы ответов](core/app/validate/api/sample.py.tpl) и [DTO запроса](core/snippets/dto.py.tpl)
 
 - [activity.py](../app/validate/api/activity.py)
-- [base.py](../app/validate/api/base.py) · `BaseAPIValidate`, `BaseBody`, `TelegramBody`, `UserSettingValidate`, `AnswerUserBody`, `QueryBody`, `QueryUserUpdate`, `AnswerBaseBody`, `AnswerBody`, `BeyonderInfo`, `MemberInfo`, `ReaderInfo`, `AnswerBaseInfo`, `ForButtons`, `AnswerMain`, `AnswerLogFileNames`, `Page`, `AnswerUsersBody`, `ActivityPoints`, `AnswerActivityPoints`, `AnswerActivityPointsLimitReset`, `AnswerActivityPointsGlobalLimitReset`, `AnswerActivityPointsLimit`
+- [base.py](../app/validate/api/base.py) · `BaseAPIValidate`, `BaseBody`, `TelegramBody`, `UserSettingValidate`, `AnswerUserBody`, `QueryUserUpdate`, `AnswerBaseBody`, `AnswerBody`, `BeyonderInfo`, `MemberInfo`, `ReaderInfo`, `AnswerBaseInfo`, `ForButtons`, `AnswerMain`, `AnswerLogFileNames`, `Page`, `AnswerUsersBody`, `ActivityPoints`, `AnswerActivityPoints`, `AnswerActivityPointsLimitReset`, `AnswerActivityPointsGlobalLimitReset`, `AnswerActivityPointsLimit`
 - [beyonder.py](../app/validate/api/beyonder.py) · `Sequence`, `AnswerRedactSeq`, `TimeReplace`, `TimeRedact`, `AnswerTimeReplace`, `AnswerTimeRedact`, `AnswerBeyonderInfo`, `SequenceInfo`, `AnswerBeyonderSistemInfo`, `AnswerTimeInfo`, `AnswerBeyonderList`, `Point`, `Points`, `AnswerStudyMethodAction`
 - [exception.py](../app/validate/api/exception.py) · `BaseExceptionResponse`
 - [item.py](../app/validate/api/item.py) · `QueryItemChange`, `QueryItemTransfer`, `InventoryStackInfo`, `ItemInfo`, `AnswerItems`, `AnswerInventory`, `AnswerItemChange`

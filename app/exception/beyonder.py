@@ -6,6 +6,11 @@ from app.exception.base import BaseException
 class BeyonderException(BaseException):
     default_message = 'The beyonder exception'
 
+class AdvancementAlreadyRestored(BeyonderException):
+    default_message = 'История продвижения уже восстановлена'
+    status_code = 409
+
+
 class DontBeyonderException(BeyonderException):
     default_message = 'Пользователь не потусторонний'
     status_code = 453

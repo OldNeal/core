@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 from app.api.chat_response import ChatResponseRoute
+from app.api.depends.user import IsAdmin, UserId
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.activity import ActivityService
@@ -8,7 +9,6 @@ from app.validate.api.base import (
     AnswerActivityPointsLimit,
     AnswerActivityPointsLimitReset,
     AnswerActivityPointsGlobalLimitReset,
-    QueryBody,
 )
 
 activity_router = APIRouter(
@@ -21,20 +21,19 @@ activity_router = APIRouter(
 
 @activity_router.patch('', response_model=AnswerActivityPoints)
 async def activity_points(
-    query: QueryBody,
+    user_id: UserId,
     message_count: int = Query(1, description='Количество сообщений'),
     session=Depends(get_session()),
 ):
     return await ActivityService(
         session,
-        user_id=query.user_id,
-        is_admin=query.is_admin,
+        user_id=user_id,
     ).get_activity_points_message(message_count)
 
 
 @activity_router.get('/points', response_model=AnswerActivityPoints)
 async def activity_points_count(
-    user_id: int = Query(description='ID пользователя'),
+    user_id: UserId,
     session=Depends(get_session()),
 ):
     return await ActivityService(session, user_id=user_id).get_activity_points_count()
@@ -42,7 +41,7 @@ async def activity_points_count(
 
 @activity_router.get('/limit', response_model=AnswerActivityPointsLimit)
 async def activity_points_limit(
-    user_id: int = Query(description='ID пользователя'),
+    user_id: UserId,
     session=Depends(get_session()),
 ):
     return await ActivityService(session, user_id=user_id).get_activity_points_limit()
@@ -50,25 +49,27 @@ async def activity_points_limit(
 
 @activity_router.patch('/limit/reset', response_model=AnswerActivityPointsLimitReset)
 async def activity_points_limit_reset(
-    query: QueryBody,
-    user_id: int = Query(description='ID пользователя, для которого сбрасывается лимит'),
+    user_id: UserId,
+    purpose_user_id: int = Query(description='ID пользователя, для которого сбрасывается лимит'),
+    is_admin: IsAdmin = False,
     session=Depends(get_session()),
 ):
     return await ActivityService(
         session,
-        user_id=query.user_id,
-        purpose_user_id=user_id,
-        is_admin=query.is_admin,
-    ).reset_activity_points_limit(user_id)
+        user_id=user_id,
+        purpose_user_id=purpose_user_id,
+        is_admin=is_admin,
+    ).reset_activity_points_limit(purpose_user_id)
 
 
 @activity_router.patch('/limit/reset/global', response_model=AnswerActivityPointsGlobalLimitReset)
 async def activity_points_limit_reset_global(
-    query: QueryBody,
+    user_id: UserId,
+    is_admin: IsAdmin = False,
     session=Depends(get_session()),
 ):
     return await ActivityService(
         session,
-        user_id=query.user_id,
-        is_admin=query.is_admin,
+        user_id=user_id,
+        is_admin=is_admin,
     ).reset_all_activity_points_limits()

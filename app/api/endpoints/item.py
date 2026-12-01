@@ -2,13 +2,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from app.api.chat_response import ChatResponseRoute
+from app.api.depends.user import IsAdmin, UserId
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.exception.base import BaseExceptionResponse
 from app.exception.item import ItemDontFindException
 from app.logging.base import botlog
 from app.service.item import ItemService
-from app.validate.api.base import QueryBody
 from app.validate.api.item import (
     AnswerInventory,
     AnswerItemChange,
@@ -29,14 +29,17 @@ item_router = APIRouter(
 
 async def _change_item(
     query: QueryItemChange | QueryItemTransfer,
+    user_id: int,
     session,
     action: Literal['give', 'take', 'transfer'],
+    *,
+    is_admin: bool = False,
 ):
     service = ItemService(
         session,
-        query.user_id,
+        user_id,
         purpose_user_id=query.purpose_user_id,
-        is_admin=query.is_admin and action != 'transfer',
+        is_admin=is_admin,
     )
     operation = {'give': service.give, 'take': service.take, 'transfer': service.transfer}[action]
     result = await operation(query.item_id, query.quantity)
@@ -55,18 +58,22 @@ async def _change_item(
 
 @item_router.post('/give', response_model=AnswerItemChange)
 async def item_give(
+    user_id: UserId,
     query: QueryItemChange,
+    is_admin: IsAdmin = False,
     session=Depends(get_session(commit=False), scope='function'),
 ):
-    return await _change_item(query, session, 'give')
+    return await _change_item(query, user_id, session, 'give', is_admin=is_admin)
 
 
 @item_router.post('/take', response_model=AnswerItemChange)
 async def item_take(
+    user_id: UserId,
     query: QueryItemChange,
+    is_admin: IsAdmin = False,
     session=Depends(get_session(commit=False), scope='function'),
 ):
-    return await _change_item(query, session, 'take')
+    return await _change_item(query, user_id, session, 'take', is_admin=is_admin)
 
 
 @item_router.post('/transfer', response_model=AnswerItemChange, responses={
@@ -74,25 +81,25 @@ async def item_take(
     437: {'model': BaseExceptionResponse, 'description': ItemDontFindException.default_message},
 })
 async def item_transfer(
+    user_id: UserId,
     query: QueryItemTransfer,
     session=Depends(get_session(commit=False), scope='function'),
 ):
-    return await _change_item(query, session, 'transfer')
+    return await _change_item(query, user_id, session, 'transfer')
 
 
 @item_router.post('/inventory', response_model=AnswerInventory)
 async def item_inventory(
-    query: QueryBody,
-    user_id: int | None = Query(None, description='ID пользователя'),
+    user_id: UserId,
+    purpose_user_id: int | None = Query(None, description='ID пользователя'),
     page: int | None = Query(None, ge=0, description='Номер страницы'),
     per_page: int = Query(5, ge=1, description='Результатов на странице'),
     session=Depends(get_session()),
 ):
     return await ItemService(
         session,
-        query.user_id,
-        purpose_user_id=user_id,
-        is_admin=query.is_admin,
+        user_id,
+        purpose_user_id=purpose_user_id,
     ).inventory(page, per_page)
 
 
@@ -114,8 +121,8 @@ async def item_info(
 
 @item_router.post('/inventory/item', response_model=ItemInfo)
 async def item_inventory_info(
-    query: QueryBody,
+    user_id: UserId,
     item_id: int = Query(gt=0, description='ID предмета', alias='id'),
     session=Depends(get_session()),
 ):
-    return await ItemService(session, query.user_id).get_inventory_item(item_id)
+    return await ItemService(session, user_id).get_inventory_item(item_id)
