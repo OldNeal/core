@@ -177,7 +177,7 @@ class BeyonderLogic(ItemLogic):
         else:
             new_seq = path.sequences.get(new_seq_number)
             user.beyonder.seq = new_seq
-        user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
+            user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
         user.beyonder.study_points = 0
         await self.dao.flush()
         self.botlog.upseq(old_path.name, old_path.id, old_seq.number, old_seq.id, path.name, path.id, user.beyonder.seq.number, user.beyonder.seq.id)
