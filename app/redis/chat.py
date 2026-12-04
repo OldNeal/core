@@ -5,6 +5,7 @@ from app.redis.base import BaseHashs, BaseStore
 class ChatHashs(BaseHashs):
     TG_HASH = 'telegram_chat_id'
     GENERAL_HASH = 'general_chat_id'
+    DS_HASH = 'discord_server_id'
 
 
 class ChatStore(BaseStore):
@@ -36,12 +37,21 @@ class ChatStore(BaseStore):
 
     @get_dao(commit=False)
     async def cache_all(self, dao: DAO) -> None:
-        ids = dict(await dao.chat.list_telegram_ids())
-        if not ids:
+        telegram_ids = dict(await dao.chat.list_telegram_ids())
+        discord_ids = dict(await dao.ds_server.list_discord_ids())
+        if not telegram_ids and not discord_ids:
             return
         async with self.client.pipeline(transaction=True) as pipe:
-            pipe.hset(self.hashs.TG_HASH, mapping={tg_id: chat_id for chat_id, tg_id in ids.items()})
-            pipe.hset(self.hashs.GENERAL_HASH, mapping=ids)
+            if telegram_ids:
+                pipe.hset(self.hashs.TG_HASH, mapping={tg_id: chat_id for chat_id, tg_id in telegram_ids.items()})
+            if discord_ids:
+                pipe.hset(self.hashs.DS_HASH, mapping={ds_id: server_id for server_id, ds_id in discord_ids.items()})
+            pipe.hset(
+                self.hashs.GENERAL_HASH,
+                mapping=telegram_ids | {
+                    self.hashs.discord_field(server_id): ds_id for server_id, ds_id in discord_ids.items()
+                },
+            )
             await pipe.execute()
 
     async def get_chat_id(self, tg_id: int) -> int | None:
@@ -50,4 +60,18 @@ class ChatStore(BaseStore):
 
     async def get_tg_id(self, chat_id: int) -> int | None:
         value = await self.client.hget(self.hashs.GENERAL_HASH, chat_id)
+        return int(value) if value is not None else None
+
+    async def cache_discord_server(self, server_id: int, ds_id: int) -> None:
+        async with self.client.pipeline(transaction=True) as pipe:
+            pipe.hset(self.hashs.DS_HASH, ds_id, server_id)
+            pipe.hset(self.hashs.GENERAL_HASH, self.hashs.discord_field(server_id), ds_id)
+            await pipe.execute()
+
+    async def get_server_id_by_ds_id(self, ds_id: int) -> int | None:
+        value = await self.client.hget(self.hashs.DS_HASH, ds_id)
+        return int(value) if value is not None else None
+
+    async def get_ds_id(self, server_id: int) -> int | None:
+        value = await self.client.hget(self.hashs.GENERAL_HASH, self.hashs.discord_field(server_id))
         return int(value) if value is not None else None

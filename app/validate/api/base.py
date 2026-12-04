@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.db.models.main import ChatDB, UserDB
 from datetime import datetime, timedelta
 from typing import Literal, Any
@@ -49,21 +49,46 @@ class AnswerChatBody(BaseAPIValidate):
             settings=ChatSettingValidate.model_validate(chat.setting or {}),
         )
 
+class DiscordBody(BaseAPIValidate):
+    ds_id: int = Field(gt=0, le=2**63 - 1)
+    username: str = Field(min_length=1)
+    global_name: str | None = None
+
+
+class DiscordServerBody(BaseAPIValidate):
+    ds_id: int = Field(gt=0, le=2**63 - 1)
+    name: str = Field(min_length=1)
+
+
+class QueryDiscordServerUpdate(BaseAPIValidate):
+    discord: DiscordServerBody
+
+
+class AnswerDiscordServerBody(BaseAPIValidate):
+    server_id: int
+    discord: DiscordServerBody
+
+
+UserNameSource = Literal['telegram', 'discord']
+
+
 class UserSettingValidate(BaseAPIValidate):
-    hidden_top: bool 
-    get_notify: bool 
+    name_source: UserNameSource = 'telegram'
+    get_notify: bool
     notify_activity_points: bool = True
     notify_item_give: bool = True
     notify_item_take: bool = True
     notify_item_transfer: bool = True
     notify_organ: bool = True
+    block_account_link_codes: bool = False
     notify_platform: str
-    notify_type: str
+    use_telegram_features: bool = True
     use_ephemeral_message: bool
     use_rich_message: bool = True
+    use_discord_ephemeral_message: bool = True
 
     is_ephemeral: bool = False
-    is_send_to_private: bool = False    
+    is_send_to_private: bool = False
 
 class AnswerUserBody(BaseAPIValidate):
     user_id: int
@@ -74,9 +99,18 @@ class AnswerUserBody(BaseAPIValidate):
     setting: UserSettingValidate
 
     telegram: TelegramBody | None = None
+    discord: DiscordBody | None = None
 
 class QueryUserUpdate(BaseAPIValidate):
+    platform: str
     telegram: TelegramBody | None = None
+    discord: DiscordBody | None = None
+
+    @model_validator(mode='after')
+    def validate_platform(self):
+        if self.telegram is not None and self.discord is not None:
+            raise ValueError('Укажите только одну платформу: Telegram или Discord')
+        return self
 
 class AnswerBaseBody(BaseAPIValidate):
     pass
@@ -118,7 +152,7 @@ class AnswerBaseInfo(AnswerBody):
                     path_name = data.beyonder.seq.path.god.name,
                     seq = data.beyonder.seq_number,
                     seq_name = data.beyonder.seq_name,
-                    emodzi=data.beyonder.emodzi, 
+                    emodzi=data.beyonder.emodzi,
                     custom_emodzi_id=data.beyonder.custom_emodzi_id
                 )
             if data.member and member:
@@ -145,7 +179,7 @@ class ForButtons(AnswerBaseBody):
     is_give: bool = False
     is_news: bool = False
     is_delete: bool = False
-    
+
 class AnswerMain(AnswerBaseBody):
     message: str
     version: str
@@ -165,7 +199,7 @@ class AnswerUsersBody(AnswerBaseBody):
 
 class ActivityPoints(AnswerBody):
     activity_points: int = 0
-    
+
 class AnswerActivityPoints(ActivityPoints):
     get_activity_points: int = 0
 

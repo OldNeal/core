@@ -22,7 +22,7 @@ activity_router = APIRouter(
 @activity_router.patch('', response_model=AnswerActivityPoints)
 async def activity_points(
     user_id: UserId,
-    message_count: int = Query(1, description='Количество сообщений'),
+    message_count: int = Query(1),
     session=Depends(get_session()),
 ):
     return await ActivityService(
@@ -50,7 +50,7 @@ async def activity_points_limit(
 @activity_router.patch('/limit/reset', response_model=AnswerActivityPointsLimitReset)
 async def activity_points_limit_reset(
     user_id: UserId,
-    purpose_user_id: int = Query(description='ID пользователя, для которого сбрасывается лимит'),
+    purpose_user_id: int = Query(),
     is_admin: IsAdmin = False,
     session=Depends(get_session()),
 ):

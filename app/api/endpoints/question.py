@@ -47,7 +47,7 @@ async def question_update(
 @question_router.patch('/delete', response_model=dict)
 async def question_delete(
     user_id: UserId,
-    question_id: int = Query(description='ID вопроса'),
+    question_id: int = Query(),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).delete_question(question_id)
@@ -56,8 +56,8 @@ async def question_delete(
 @question_router.post('/answer', response_model=AnswerQuestionAnswer)
 async def question_answer(
     user_id: UserId,
-    question_id: int = Query(description='ID вопроса'),
-    answer_id: int = Query(description='ID ответа'),
+    question_id: int = Query(),
+    answer_id: int = Query(),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).answer_the_question(
@@ -70,7 +70,7 @@ async def question_answer(
 @question_router.post('/answer/wrong', response_model=AnswerQuestionAnswer, include_in_schema=False)
 async def question_answer_incorrect(
     user_id: UserId,
-    question_id: int = Query(description='ID вопроса'),
+    question_id: int = Query(),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).answer_the_question_incorrect(
@@ -81,9 +81,9 @@ async def question_answer_incorrect(
 @question_router.post('/search', response_model=AnswerQuestionSearch, response_model_exclude_none=True)
 async def question_search(
     user_id: UserId,
-    value: str = Query(description='Текст для поиска вопроса'),
-    page: int | None = Query(None, ge=0, description='Номер страницы'),
-    per_page: int = Query(5, ge=1, description='Результатов на странице'),
+    value: str = Query(),
+    page: int | None = Query(None, ge=0),
+    per_page: int = Query(5, ge=1),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).search(value, page, per_page)
@@ -92,8 +92,8 @@ async def question_search(
 @question_router.post('/list', response_model=AnswerAllQuestions, response_model_exclude_none=True)
 async def question_list(
     user_id: UserId,
-    page: int | None = Query(None, ge=0, description='Номер страницы'),
-    per_page: int = Query(5, ge=1, description='Результатов на странице'),
+    page: int | None = Query(None, ge=0),
+    per_page: int = Query(5, ge=1),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).list(page, per_page)
@@ -101,12 +101,12 @@ async def question_list(
 @question_router.post('/random', response_model=AnswerRandomQuestion, response_model_exclude_none=True)
 async def question_random(
     user_id: UserId,
-    correct_count: int = Query(1, ge=1, description='Количество правильных ответов'),
-    incorrect_count: int = Query(3, ge=3, description='Количество неправильных ответов'),
-    difficulty: int | None = Query(None, ge=1, le=10, description='Точная сложность вопроса'),
-    min_difficulty: int | None = Query(None, ge=1, le=10, description='Минимальная сложность вопроса'),
-    max_difficulty: int | None = Query(None, ge=1, le=10, description='Максимальная сложность вопроса'),
-    tag: str | None = Query(None, description='Подстрока для поиска в тегах вопроса'),
+    correct_count: int = Query(1, ge=1),
+    incorrect_count: int = Query(3, ge=3),
+    difficulty: int | None = Query(None, ge=1, le=10),
+    min_difficulty: int | None = Query(None, ge=1, le=10),
+    max_difficulty: int | None = Query(None, ge=1, le=10),
+    tag: str | None = Query(None),
     session=Depends(get_session()),
 ):
     return await QuestionService(
@@ -118,8 +118,8 @@ async def question_random(
 @question_router.post('/my', response_model=AnswerMyQuestions, response_model_exclude_none=True)
 async def question_my(
     user_id: UserId,
-    page: int | None = Query(None, ge=0, description='Номер страницы'),
-    per_page: int = Query(5, ge=1, description='Результатов на странице'),
+    page: int | None = Query(None, ge=0),
+    per_page: int = Query(5, ge=1),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).my_questions(page, per_page)
@@ -128,7 +128,7 @@ async def question_my(
 @question_router.post('/statistics', response_model=AnswerQuestionStatistics)
 async def question_statistics(
     user_id: UserId,
-    question_id: int = Query(description='ID вопроса'),
+    question_id: int = Query(),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).statistics(question_id)

@@ -5,9 +5,11 @@ from redis.exceptions import RedisError
 from sqlalchemy.exc import IntegrityError
 
 from app.logic.base import BaseLogic, with_user
-from app.validate.api.base import AnswerBaseInfo, AnswerChatBody, QueryUserUpdate, AnswerUsersBody
+from app.validate.api.base import (
+    AnswerBaseInfo, AnswerChatBody, AnswerDiscordServerBody, AnswerUserBody,
+    AnswerUsersBody, DiscordServerBody, QueryUserUpdate,
+)
 from app.validate.api.chat import AnswerChatSetting, AnswerChatSettingValues, ChatSettingDefault, QueryChatUpdate
-from app.db.models.main import TgUserDB
 from app.exception.base import ParametrValidationException, UserDontFind
 from app.logic.setting import ChatSetting, UserSetting
 from app.validate.api.user import AnswerUserSetting, AnswerUserSettingValues, UserSettingDefault
@@ -25,10 +27,10 @@ class MainLogic(BaseLogic):
 
     async def settings_values(self):
         setting = UserSetting(self.user.setting)
-        return AnswerUserSettingValues(user=self.return_query_body(self.user), values=setting.values)
+        return AnswerUserSettingValues(user=self.return_query_body(self.user), values=setting.public_values)
 
     async def settings_redact(self, parametrs: dict):
-        setting = UserSetting(self.user.setting)
+        setting = UserSetting(self.user.setting | {'name': self.user._name})
         setting.update(parametrs)
         self.user.setting = setting.model_dump_db()
         self.dao.user.update_obj(self.user, setting.model_dump())
@@ -36,7 +38,7 @@ class MainLogic(BaseLogic):
         return AnswerUserSetting(user=self.return_query_body(self.user), settings=setting.validate)
 
     async def settings_default(self, default: UserSettingDefault):
-        setting = UserSetting(self.user.setting)
+        setting = UserSetting(self.user.setting | {'name': self.user._name})
         if default.is_all:
             setting.to_default()
             self.user.setting = {}
@@ -53,12 +55,13 @@ class MainLogic(BaseLogic):
                 self.user.description = None
         elif default.parametr:
             if default.parametr in UserSetting._all_fields():
-                self.user.setting = dict(self.user.setting)
-                self.user.setting.pop(default.parametr, None)
-            elif default.parametr in {'name', 'emodzi', 'custom_emodzi_id', 'description'}:
-                setattr(self.user, default.parametr, None)
+                values = setting.model_dump_db()
+                values.pop(default.parametr, None)
+                self.user.setting = values
             else:
                 setting.check_tag({default.parametr: None})
+            if default.parametr in {'name', 'emodzi', 'custom_emodzi_id', 'description'}:
+                setattr(self.user, default.parametr, None)
         else:
             raise ParametrValidationException('Укажите параметр, группу или is_all')
         await self.dao.flush()
@@ -70,29 +73,61 @@ class MainLogic(BaseLogic):
         return AnswerBaseInfo(user=body, purpose=body).to_query(user)
 
     async def update(self, data: QueryUserUpdate):
-        user = await self.dao.user.query_by_user_id(self.user_id) if self.user_id is not None else None
-        if user is None and data.telegram:
-            user = await self.dao.user.query_by_tg_id(data.telegram.tg_id)
+        discord = None
+        telegram = None
+        if data.discord is not None:
+            # The upsert locks the account until its profile is linked and committed.
+            discord = await self.dao.ds_user.upsert(**data.discord.model_dump())
+            if self.user_id is not None and self.user_id != discord.user_id:
+                raise HTTPException(status_code=409, detail='Discord ID не привязан к указанному пользователю')
+            user = await self.dao.user.query_by_user_id(discord.user_id) if discord.user_id is not None else None
+        else:
+            if data.telegram is not None:
+                # Reuse the platform profile after unlinking and serialize registrations for this Telegram ID.
+                telegram = await self.dao.tguser.upsert(**data.telegram.model_dump())
+                if self.user_id is not None:
+                    await self.dao.user.lock_inventories(self.user_id)
+            user = await self.dao.user.query_by_user_id(self.user_id) if self.user_id is not None else None
+            if user is None and telegram is not None:
+                user = await self.dao.user.query_by_tg_id(telegram.tg_id)
         created = user is None
         if user is None:
             user = await self.dao.user.add({})
-        if data.telegram:
-            if user.tg_user:
-                user.tg_user.username = data.telegram.username
-                user.tg_user.fullname = data.telegram.fullname
-            else:
-                user.tg_user = TgUserDB(
-                    tg_id=data.telegram.tg_id, 
-                    username=data.telegram.username,
-                    fullname=data.telegram.fullname
-                )
-                user.tg_id = data.telegram.tg_id
+        if telegram is not None:
+            if (user.tg_id is not None or user.ds_user is not None) and user.tg_id != telegram.tg_id:
+                raise HTTPException(status_code=409, detail='Telegram ID не привязан к указанному пользователю')
+            user.tg_user = telegram
+            user.tg_id = telegram.tg_id
             await self.dao.flush()
-        await self.store.user.cache_user(user.id, user.tg_id)
+        if discord is not None:
+            if created:
+                user.ds_user = discord
+                await self.dao.flush()
+            user_id, tg_id, ds_id = user.id, user.tg_id, discord.ds_id
+
+            async def cache_discord_user():
+                await self.store.user.cache_user(user_id, tg_id, ds_id)
+
+            self.dao.session.info.setdefault('after_commit', []).append(cache_discord_user)
+        else:
+            await self.store.user.cache_user(user.id, user.tg_id, user.ds_id)
         if created:
             self.botlog.user_create(user.id, user.tg_id)
         return self.return_query_body(user)
-    
+
+    async def update_discord_server(self, data: DiscordServerBody) -> AnswerDiscordServerBody:
+        server = await self.dao.ds_server.upsert(**data.model_dump())
+        server_id = server.id
+
+        async def cache_discord_server():
+            await self.store.chat.cache_discord_server(server_id, data.ds_id)
+
+        self.dao.session.info.setdefault('after_commit', []).append(cache_discord_server)
+        return AnswerDiscordServerBody(
+            server_id=server_id,
+            discord=DiscordServerBody.model_validate(server),
+        )
+
     async def get_telegram(self, tg_id: int | None = None):
         if not tg_id is None:
             user = await self.dao.user.query_by_tg_id(tg_id)
@@ -102,7 +137,7 @@ class MainLogic(BaseLogic):
             raise ParametrValidationException('Вы не указали айди пользователя')
         if user is None:
             raise UserDontFind()
-        await self.store.user.cache_user(user.id, user.tg_id)
+        await self.store.user.cache_user(user.id, user.tg_id, user.ds_id)
         return self.return_query_body(user)
 
     async def update_chat(self, chat_id: int | None, data: QueryChatUpdate) -> AnswerChatBody:
@@ -167,7 +202,7 @@ class MainLogic(BaseLogic):
 
     async def chat_settings_values(self, chat_id: int | None) -> AnswerChatSettingValues:
         chat = await self._chat_for_settings(chat_id)
-        return AnswerChatSettingValues(chat=AnswerChatBody.from_chat(chat), values=ChatSetting(chat.setting).values)
+        return AnswerChatSettingValues(chat=AnswerChatBody.from_chat(chat), values=ChatSetting(chat.setting).public_values)
 
     async def chat_settings_redact(self, chat_id: int | None, parametrs: dict) -> AnswerChatSetting:
         chat = await self._chat_for_settings(chat_id, lock=True)
@@ -234,10 +269,13 @@ class MainLogic(BaseLogic):
         name: str | None = None,
         page: int | None = None,
         per_page: int = 5,
+        *,
+        ds_id: int | None = None,
     ):
         if (
             user_id is None
             and tg_id is None
+            and ds_id is None
             and not (username and username.strip().lstrip('@').strip())
             and not (name and name.strip())
         ):
@@ -249,9 +287,10 @@ class MainLogic(BaseLogic):
             name,
             page,
             per_page,
+            ds_id=ds_id,
         )
         return AnswerUsersBody(
-            search_value=self.check_is_not_none(user_id, tg_id, username, name),
+            search_value=self.check_is_not_none(user_id, tg_id, ds_id, username, name),
             users=[self.return_query_body(user) for user in users],
             count=count,
             page=self.pagination(page, per_page, count),
@@ -278,6 +317,12 @@ class MainLogic(BaseLogic):
             raise UserDontFind()
 
         response = self.return_query_body(user)
+        ds_id = response.discord.ds_id if response.discord else None
         await self.dao.user.delete_one_by_id(user_id)
         await self.store.user.delete_user(user.id, user.tg_id)
+        if ds_id is not None:
+            async def delete_discord_user():
+                await self.store.user.delete_discord_user(user_id, ds_id)
+
+            self.dao.session.info.setdefault('after_commit', []).append(delete_discord_user)
         return response

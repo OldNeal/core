@@ -22,7 +22,6 @@ achievement_router = APIRouter(prefix='/achievements', tags=['achievements'])
             'model': MetricsHistoryAlreadyRestored.model_response,
         },
     },
-    summary='Восстановить историю метрик текущего пользователя',
 )
 async def achievement_metrics_restore(user_id: UserId, session=Depends(get_session(), scope='function')):
     return await AchievementService(session).restore_metrics(user_id)

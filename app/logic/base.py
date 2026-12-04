@@ -5,7 +5,7 @@ from typing import Concatenate, ParamSpec, TypeVar
 from app.db.dao.models import DAO, UserDB
 from app.exception.base import PermissionException, UserDontFind
 from app.exception.beyonder import DontBeyonderException
-from app.validate.api.base import TelegramBody, AnswerUserBody
+from app.validate.api.base import DiscordBody, TelegramBody, AnswerUserBody
 from app.logging.base import botlog
 from app.validate.api.base import Page
 from app.exception.base import PageDontFindError
@@ -75,7 +75,8 @@ class BaseLogic:
                 tg_id=user.tg_id,
                 username=user.tg_user.username,
                 fullname=user.tg_user.fullname,
-            ) if user.tg_user else None
+            ) if user.tg_user else None,
+            discord=DiscordBody.model_validate(user.ds_user) if user.ds_user else None,
         )
 
 

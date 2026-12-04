@@ -54,6 +54,7 @@ class ActivityLogic(ItemLogic):
         if notify:
             await self.store.message.save_activity_point_notification(
                 tg_id=user.tg_id,
+                ds_id=user.ds_id,
                 user_id=user.id,
                 points=points,
                 reason=reason,

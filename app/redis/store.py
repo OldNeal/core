@@ -6,6 +6,7 @@ from app.redis.achievement import AchievementStore
 from app.redis.chat import ChatStore
 from app.redis.question import QuestionStore
 from app.redis.message import MessageStore
+from app.redis.account_link import AccountLinkStore
 
 class Store:
     def __init__(self, client: Redis = redis_client, **kwargs):
@@ -18,6 +19,7 @@ class Store:
         self.achievement = AchievementStore(client, **kwargs)
         self.question = QuestionStore(client, **kwargs)
         self.message = MessageStore(client, **kwargs)
+        self.account_link = AccountLinkStore(client, **kwargs)
 
     @classmethod
     async def start(self):

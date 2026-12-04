@@ -42,6 +42,22 @@ SETTING_METADATA = {
         for setting_type, parameters in _SETTING_METADATA['types'].items()
     },
 }
+PUBLIC_SETTING_METADATA = {
+    **SETTING_METADATA,
+    'types': {
+        setting_type: {
+            tag: {
+                **metadata,
+                'subparameters': [
+                    item for item in metadata['subparameters'] or [] if not item['is_hidden']
+                ] or None,
+            }
+            for tag, metadata in parameters.items()
+            if not metadata['is_hidden']
+        }
+        for setting_type, parameters in SETTING_METADATA['types'].items()
+    },
+}
 
 
 class BaseSetting(BaseLogicValidate):
@@ -122,11 +138,24 @@ class BaseSetting(BaseLogicValidate):
         return self.model_dump()
 
     @property
+    def public_values(self) -> dict:
+        exclude = {
+            name: True if metadata['is_hidden'] else self._hidden_subparameters(name)
+            for name, metadata in SETTING_METADATA['types'][self.type].items()
+        }
+        return self.model_dump(exclude=exclude)
+
+    def _hidden_subparameters(self, name: str) -> set[str]:
+        return {
+            item['tag'] for item in self._field_meta(name)['subparameters'] or [] if item['is_hidden']
+        }
+
+    @property
     def validate(self) -> OrganSettingValidate:
         groups = []
-        metadata = SETTING_METADATA['types'][self.type]
+        metadata = PUBLIC_SETTING_METADATA['types'][self.type]
         for group, group_metadata in SETTING_METADATA['groups'].items():
-            names = self._group_fields(group)
+            names = [name for name in self._group_fields(group) if name in metadata]
             if not names:
                 continue
             groups.append(
@@ -144,6 +173,11 @@ class BaseSetting(BaseLogicValidate):
         parameter_metadata = metadata.copy()
         subparameter_metadata = parameter_metadata.pop('subparameters', None)
         value = getattr(self, name)
+        default_value = self._field_default(name)
+        hidden = self._hidden_subparameters(name)
+        if hidden:
+            value = {key: item for key, item in value.items() if key not in hidden}
+            default_value = {key: item for key, item in default_value.items() if key not in hidden}
         subparameters = None
         if subparameter_metadata:
             subparameters = [
@@ -158,7 +192,7 @@ class BaseSetting(BaseLogicValidate):
         return SettingParametrValidate(
             **parameter_metadata,
             value=value,
-            default_value=self._field_default(name),
+            default_value=default_value,
             is_default_value=self._is_default(name),
             subparameters=subparameters,
         )

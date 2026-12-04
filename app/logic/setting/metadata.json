@@ -267,15 +267,26 @@
           }
         ]
       },
+      "block_account_link_codes": {
+        "name": "Запретить коды привязки аккаунта",
+        "group": "main",
+        "description": "Запрещает отправлять вам коды для привязки Telegram или Discord к другому аккаунту OldNeal.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": false
+      },
       "notify_platform": {
         "name": "Платформа уведомлений",
         "group": "notifications",
         "description": "Платформа для получения уведомлений.",
-        "is_redact": false,
-        "is_hidden": true,
-        "resettable": false,
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
         "choises": {
-          "telegram": "Телеграмм"
+          "auto": "Все подключённые платформы",
+          "telegram": "Telegram",
+          "discord": "Discord",
+          "both": "Telegram и Discord"
         },
         "emodzi": "📲",
         "custom_emodzi_id": null,
@@ -287,7 +298,10 @@
         "key_min_value": null,
         "key_max_value": null,
         "allowed_values": [
-          "telegram"
+          "auto",
+          "telegram",
+          "discord",
+          "both"
         ],
         "depends_on": [
           {
@@ -302,8 +316,8 @@
         "name": "Тип уведомлений",
         "group": "notifications",
         "description": "Способ доставки уведомлений.",
-        "is_redact": true,
-        "is_hidden": false,
+        "is_redact": false,
+        "is_hidden": true,
         "resettable": false,
         "choises": {
           "ephemeral_message": "Эфемерное сообщение",
@@ -331,10 +345,19 @@
           }
         ]
       },
-      "use_ephemeral_message": {
-        "name": "Эфемерные сообщения",
+      "use_telegram_features": {
+        "name": "Новые возможности в Телеграме",
         "group": "main",
-        "description": "Использовать эфемерные сообщения там, где это поддерживается.",
+        "description": "Управлять доступностью статей и эфемерных сообщений в Телеграме.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": false,
+        "emodzi": "✨"
+      },
+      "use_ephemeral_message": {
+        "name": "Эфемерные сообщения в Телеграме",
+        "group": "main",
+        "description": "Использовать эфемерные сообщения в Телеграме.",
         "is_redact": true,
         "is_hidden": false,
         "resettable": false,
@@ -349,12 +372,19 @@
         "key_max_value": null,
         "choises": null,
         "allowed_values": null,
-        "depends_on": null
+        "depends_on": [
+          {
+            "tag": "use_telegram_features",
+            "operator": "equals",
+            "value": true,
+            "description": "Настройка доступна, когда включены новые возможности в Телеграме."
+          }
+        ]
       },
       "use_rich_message": {
-        "name": "Статьи",
+        "name": "Статьи в Телеграме",
         "group": "main",
-        "description": "Использовать статьи там, где это поддерживается.",
+        "description": "Использовать статьи в Телеграме.",
         "is_redact": true,
         "is_hidden": false,
         "resettable": false,
@@ -369,7 +399,23 @@
         "key_max_value": null,
         "choises": null,
         "allowed_values": null,
-        "depends_on": null
+        "depends_on": [
+          {
+            "tag": "use_telegram_features",
+            "operator": "equals",
+            "value": true,
+            "description": "Настройка доступна, когда включены новые возможности в Телеграме."
+          }
+        ]
+      },
+      "use_discord_ephemeral_message": {
+        "name": "Эфемерные сообщения в Discord",
+        "group": "main",
+        "description": "Использовать эфемерные сообщения в Discord.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": false,
+        "emodzi": "👻"
       },
       "name": {
         "name": "Имя",
@@ -390,6 +436,17 @@
         "choises": null,
         "allowed_values": null,
         "depends_on": null
+      },
+      "name_source": {
+        "name": "Источник имени",
+        "group": "appearance",
+        "description": "Откуда брать имя, если оно не задано вручную.",
+        "value_type": "str",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
+        "choises": {"telegram": "Telegram", "discord": "Discord"},
+        "allowed_values": ["telegram", "discord"]
       },
       "emodzi": {
         "name": "Эмодзи",

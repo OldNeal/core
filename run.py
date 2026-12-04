@@ -11,18 +11,35 @@ from app.api.endpoints.main import base_router
 from app.api.depends.chat import get_chat_settings
 from app.api.midlwares import LogMidlware
 from app.exception import BaseExceptionResponse, get_exception_codes
+from app.validate.api.account_link import CreateAccountLink
 from app.validate.api.base import AnswerMain
+from app.validate.api.promocode import QueryPromoCodeSettings
 from app.logging.base import botlog
 from app.db.metods.ping import ping_db
 
-app = FastAPI(
+class CoreAPI(FastAPI):
+    def openapi(self):
+        if self.openapi_schema is not None:
+            return self.openapi_schema
+        schema = super().openapi()
+        # Clientele 2.3.0 needs explicit null defaults when no fields are required.
+        components = schema['components']['schemas']
+        for model in (CreateAccountLink, QueryPromoCodeSettings):
+            properties = components[model.__name__]['properties']
+            for name, field in model.model_fields.items():
+                if field.default is None:
+                    properties[name]['default'] = None
+        return schema
+
+
+app = CoreAPI(
     title=settings.TITLE,
     version=settings.VERSION,
     description=settings.DESCRIPTION,
     dependencies=[Depends(get_chat_settings)],
     responses=get_exception_codes(types=['base']),
-    docs_url=settings.docs_url,     
-    redoc_url=settings.redoc_url,    
+    docs_url=settings.docs_url,
+    redoc_url=settings.redoc_url,
     openapi_url=settings.openapi_url,
     lifespan=lifespan
 )
@@ -31,7 +48,7 @@ app.include_router(base_router)
 app.add_middleware(LogMidlware)
 
 @app.get('/', response_model=AnswerMain)
-def main():
+def main_endpoint():
     return AnswerMain(message=f'The Old Neal Core, version: {app.version}', version=app.version)
 
 @app.exception_handler(BaseException)
@@ -72,17 +89,17 @@ async def main():
         await store.start()
         botlog.start()
         uvicorn.run(
-            settings.APP, 
+            settings.APP,
             host=settings.HOST,
             port=settings.PORT,
             reload=settings.is_reload,
-            log_level=settings.UVICORN_LOG_LEVEL,  
+            log_level=settings.UVICORN_LOG_LEVEL,
             access_log=settings.is_access_log
-            ) 
+            )
     except Exception as e:
         botlog.logger.critical(str(e))
     finally:
         botlog.stop()
-    
+
 if __name__ == '__main__':
     asyncio.run(main())

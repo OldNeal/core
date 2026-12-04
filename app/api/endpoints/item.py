@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Header, Path, Query
 from app.api.chat_response import ChatResponseRoute
 from app.api.depends.user import IsAdmin, UserId
 from app.api.depends.session import get_session
@@ -34,6 +34,7 @@ async def _change_item(
     action: Literal['give', 'take', 'transfer'],
     *,
     is_admin: bool = False,
+    notify_recipient: bool = True,
 ):
     service = ItemService(
         session,
@@ -42,7 +43,10 @@ async def _change_item(
         is_admin=is_admin,
     )
     operation = {'give': service.give, 'take': service.take, 'transfer': service.transfer}[action]
-    result = await operation(query.item_id, query.quantity)
+    if action == 'transfer':
+        result = await operation(query.item_id, query.quantity)
+    else:
+        result = await operation(query.item_id, query.quantity, notify_recipient=notify_recipient)
     await session.commit()
     botlog.item_change(
         action,
@@ -61,9 +65,12 @@ async def item_give(
     user_id: UserId,
     query: QueryItemChange,
     is_admin: IsAdmin = False,
+    notify_recipient: Annotated[bool, Header(convert_underscores=False)] = True,
     session=Depends(get_session(commit=False), scope='function'),
 ):
-    return await _change_item(query, user_id, session, 'give', is_admin=is_admin)
+    return await _change_item(
+        query, user_id, session, 'give', is_admin=is_admin, notify_recipient=notify_recipient,
+    )
 
 
 @item_router.post('/take', response_model=AnswerItemChange)
@@ -71,9 +78,12 @@ async def item_take(
     user_id: UserId,
     query: QueryItemChange,
     is_admin: IsAdmin = False,
+    notify_recipient: Annotated[bool, Header(convert_underscores=False)] = True,
     session=Depends(get_session(commit=False), scope='function'),
 ):
-    return await _change_item(query, user_id, session, 'take', is_admin=is_admin)
+    return await _change_item(
+        query, user_id, session, 'take', is_admin=is_admin, notify_recipient=notify_recipient,
+    )
 
 
 @item_router.post('/transfer', response_model=AnswerItemChange, responses={
@@ -91,9 +101,9 @@ async def item_transfer(
 @item_router.post('/inventory', response_model=AnswerInventory)
 async def item_inventory(
     user_id: UserId,
-    purpose_user_id: int | None = Query(None, description='ID пользователя'),
-    page: int | None = Query(None, ge=0, description='Номер страницы'),
-    per_page: int = Query(5, ge=1, description='Результатов на странице'),
+    purpose_user_id: int | None = Query(None),
+    page: int | None = Query(None, ge=0),
+    per_page: int = Query(5, ge=1),
     session=Depends(get_session()),
 ):
     return await ItemService(
@@ -105,8 +115,8 @@ async def item_inventory(
 
 @item_router.get('/list', response_model=AnswerItems)
 async def item_list(
-    page: int | None = Query(None, ge=0, description='Номер страницы'),
-    per_page: int = Query(5, ge=1, description='Результатов на странице'),
+    page: int | None = Query(None, ge=0),
+    per_page: int = Query(5, ge=1),
     session=Depends(get_session()),
 ):
     return await ItemService(session).list_items(page, per_page)
@@ -114,7 +124,7 @@ async def item_list(
 
 @item_router.get('/{item_id}', response_model=ItemInfo)
 async def item_info(
-    item_id: int = Path(gt=0, description='ID предмета'),
+    item_id: int = Path(gt=0),
     session=Depends(get_session()),
 ):
     return await ItemService(session).get_item(item_id)
@@ -122,7 +132,7 @@ async def item_info(
 @item_router.post('/inventory/item', response_model=ItemInfo)
 async def item_inventory_info(
     user_id: UserId,
-    item_id: int = Query(gt=0, description='ID предмета', alias='id'),
+    item_id: int = Query(gt=0, alias='id'),
     session=Depends(get_session()),
 ):
     return await ItemService(session, user_id).get_inventory_item(item_id)

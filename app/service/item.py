@@ -30,11 +30,11 @@ class ItemService(BaseService):
     async def inventory(self, page: int | None = None, per_page: int = 5):
         return await self.logic.inventory(page, per_page)
 
-    async def give(self, item_id: int, quantity: int):
-        return await self.logic.give(item_id, quantity)
+    async def give(self, item_id: int, quantity: int, *, notify_recipient: bool = True):
+        return await self.logic.give(item_id, quantity, notify_recipient=notify_recipient)
 
-    async def take(self, item_id: int, quantity: int):
-        return await self.logic.take(item_id, quantity)
+    async def take(self, item_id: int, quantity: int, *, notify_recipient: bool = True):
+        return await self.logic.take(item_id, quantity, notify_recipient=notify_recipient)
 
     async def transfer(self, item_id: int, quantity: int):
         return await self.logic.transfer(item_id, quantity)

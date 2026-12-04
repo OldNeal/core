@@ -1,5 +1,6 @@
 from app.logic.main import MainLogic
 from app.service.base import BaseService
+from app.validate.api.base import DiscordServerBody
 from app.validate.api.chat import ChatSettingDefault, QueryChatUpdate
 
 class MainService(BaseService):
@@ -24,6 +25,9 @@ class MainService(BaseService):
 
     async def update(self, user):
         return await self.logic.update(user)
+
+    async def update_discord_server(self, data: DiscordServerBody):
+        return await self.logic.update_discord_server(data)
     
     async def get_telegram(self, tg_id: int | None = None):
         return await self.logic.get_telegram(tg_id)
@@ -57,8 +61,12 @@ class MainService(BaseService):
         name: str | None = None,
         page: int | None = None,
         per_page: int = 5,
+        *,
+        ds_id: int | None = None,
     ):
-        return await self.logic.search_users(user_id, tg_id, username, name, page, per_page)
+        return await self.logic.search_users(
+            user_id, tg_id, username, name, page, per_page, ds_id=ds_id,
+        )
 
     async def list_users(
         self,

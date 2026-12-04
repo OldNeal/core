@@ -32,7 +32,9 @@ async def lifespan(app: FastAPI):
     await redis_client.aclose()
 
 class BaseHashs:
-    pass
+    @staticmethod
+    def discord_field(internal_id: int) -> str:
+        return f'discord:{internal_id}'
 
 class BaseStore:
     hashs_cls = BaseHashs

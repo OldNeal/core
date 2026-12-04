@@ -245,11 +245,11 @@ class QuestionLogic(ActivityLogic):
             session_info.setdefault('after_commit', []).append(partial(
                 self.store.message.save_activity_point_notification,
                 tg_id=user.tg_id,
+                ds_id=user.ds_id,
                 user_id=user.id,
                 points=points,
                 reason=reason,
                 settings=user.setting,
-                separate=True,
             ))
             self.botlog.get_activity_points(
                 points, total, reason, recipient_user_id=user.id, achievement_tracked=tracked,

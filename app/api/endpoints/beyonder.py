@@ -35,10 +35,10 @@ async def beyonder_info(
 @beyonder_router.put('/drink', response_model=AnswerRedactSeq)
 async def beyonder_drink(
                 user_id: UserId,
-                purpose_user_id: int = Query(None, description='ID пользователя'),
-                path_name: str | None = Query(None, description='Название пути будущего потустороннего'), 
-                path_id: int | None = Query(None, description='ID пути будущего потустороннего'), 
-                seq: int = Query(9, description='Последовательность указзаного пути'),
+                purpose_user_id: int = Query(None),
+                path_name: str | None = Query(None),
+                path_id: int | None = Query(None),
+                seq: int = Query(9),
                 is_admin: IsAdmin = False,
                 session = Depends(get_session())
                 ):
@@ -47,9 +47,9 @@ async def beyonder_drink(
 @beyonder_router.patch('/upseq', response_model=AnswerRedactSeq)
 async def beyonder_upseq(
                 user_id: UserId,
-                purpose_user_id: int = Query(None, description='ID пользователя'),
-                path_name: str | None = Query(None, description='Путь на который переходит потусторонний, None - остаться на последовательности'), 
-                seq: int = Query(None, description='Новая последовательность'),
+                purpose_user_id: int = Query(None),
+                path_name: str | None = Query(None),
+                seq: int = Query(None),
                 is_admin: IsAdmin = False,
                 session = Depends(get_session())
                 ):
@@ -58,9 +58,9 @@ async def beyonder_upseq(
 @beyonder_router.patch('/downseq', response_model=AnswerRedactSeq)
 async def beyonder_dowseq(
                  user_id: UserId,
-                 purpose_user_id: int = Query(None, description='ID пользователя'),
-                 path_name: str | None = Query(None, description='Путь на который переходит потусторонний, None - остаться на последовательности'), 
-                 seq: int = Query(None, description='Новая последовательность'),
+                 purpose_user_id: int = Query(None),
+                 path_name: str | None = Query(None),
+                 seq: int = Query(None),
                  is_admin: IsAdmin = False,
                  session = Depends(get_session())
                  ):
@@ -75,7 +75,7 @@ async def beyonder_sistem_info(
 @beyonder_router.get('/time/info', response_model=AnswerTimeInfo)
 async def beyonder_time_info(
                    user_id: UserId,
-                   to_raise: bool = Query(False, description='Вызывать ли исключение'),
+                   to_raise: bool = Query(False),
                    session = Depends(get_session())
                    ):
     return await BeyonderService(session, user_id).time_info(to_raise)
@@ -83,8 +83,8 @@ async def beyonder_time_info(
 @beyonder_router.patch('/time/replace', response_model=AnswerTimeReplace)
 async def beyonder_time_replace(
                    user_id: UserId,
-                   purpose_user_id: int = Query(None, description='ID пользователя'),
-                   date: str = Query(description='Новая дата повышения последовательности'),
+                   purpose_user_id: int = Query(None),
+                   date: str = Query(),
                    is_admin: IsAdmin = False,
                    session = Depends(get_session())
                    ):
@@ -93,9 +93,9 @@ async def beyonder_time_replace(
 @beyonder_router.patch('/time/redact', response_model=AnswerTimeRedact)
 async def beyonder_time_redact(
                    user_id: UserId,
-                   purpose_user_id: int = Query(None, description='ID пользователя'),
-                   seconds: float = Query(description='Кол-во секунд'), 
-                   operator: str = Query(description='Что сделать с датой (+ или -)'), 
+                   purpose_user_id: int = Query(None),
+                   seconds: float = Query(),
+                   operator: str = Query(),
                    is_admin: IsAdmin = False,
                    session = Depends(get_session())
                    ):
@@ -104,7 +104,7 @@ async def beyonder_time_redact(
 @beyonder_router.post('/kill', response_model=AnswerBody)
 async def beyonder_kill(
                    user_id: UserId,
-                   purpose_user_id: int = Query(None, description='ID пользователя'),
+                   purpose_user_id: int = Query(None),
                    is_admin: IsAdmin = False,
                    session = Depends(get_session())
                    ):
@@ -113,16 +113,16 @@ async def beyonder_kill(
 @beyonder_router.post('/method_action/study', response_model=AnswerStudyMethodAction)
 async def beyonder_study_method_action(
                    user_id: UserId,
-                   points: int = Query(ge=0, description='Кол-во очков активности для изучения'),
+                   points: int = Query(ge=0),
                    session = Depends(get_session())
                    ):
     return await BeyonderService(session, user_id).study_method_action(points)
 
 @beyonder_router.get('/list', response_model=AnswerBeyonderList)
 async def beyonder_list(
-                   path_id: int = Query(description='ID Пути'),
-                   page: int | None = Query(None, ge=0, description='Номер страницы'),
-                   per_page: int = Query(5, ge=1, description='Результатов на странице'),
+                   path_id: int = Query(),
+                   page: int | None = Query(None, ge=0),
+                   per_page: int = Query(5, ge=1),
                    session = Depends(get_session())
                    ):
     return await BeyonderService(session).list(path_id, page, per_page)
@@ -130,12 +130,11 @@ async def beyonder_list(
 @beyonder_router.get(
     '/history/{purpose_user_id}',
     response_model=AdvancementHistory,
-    summary='История продвижения игрока',
 )
 async def advancement_history(
-    purpose_user_id: int = Path(gt=0, le=2_147_483_647, description='ID игрока'),
-    page: int = Query(0, ge=0, description='Номер страницы с нуля'),
-    per_page: int = Query(20, ge=1, le=100, description='Записей на странице'),
+    purpose_user_id: int = Path(gt=0, le=2_147_483_647),
+    page: int = Query(0, ge=0),
+    per_page: int = Query(20, ge=1, le=100),
     session=Depends(get_session(commit=False)),
 ) -> AdvancementHistory:
     return await BeyonderService(session, purpose_user_id=purpose_user_id).advancement_history(page, per_page)
@@ -154,7 +153,6 @@ async def advancement_history(
             'model': BaseExceptionResponse,
         },
     },
-    summary='Восстановить свою историю продвижения из логов',
 )
 async def advancement_restore(
     user_id: UserId,
@@ -166,12 +164,11 @@ async def advancement_restore(
 @beyonder_router.post(
     '/history/{purpose_user_id}',
     response_model=AdvancementEntry,
-    summary='Добавить запись в историю продвижения',
 )
 async def advancement_create(
     user_id: UserId,
     query: CreateAdvancement,
-    purpose_user_id: int = Path(gt=0, le=2_147_483_647, description='ID игрока'),
+    purpose_user_id: int = Path(gt=0, le=2_147_483_647),
     is_admin: IsAdmin = False,
     session=Depends(get_session(), scope='function'),
 ) -> AdvancementEntry:

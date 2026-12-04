@@ -1,7 +1,7 @@
 from app.db.dao.base import BaseDAO, AsyncSession
 from app.db.dao.achievement import UserMetricsDAO
 from app.db.dao.promocode import PromoCodeDAO
-from app.db.models.main import ChatDB, UserDB, TgChatDB, TgUserDB
+from app.db.models.main import ChatDB, DsServerDB, DsUserDB, TgChatDB, TgUserDB, UserDB
 from app.db.models.beyonder import AdvancementDB, BeyonderDB, PathDB, SequenceDB, GreatAncientDB
 from app.db.models.organ import OrganDB, MemberDB
 from app.db.models.newspaper import NewsPaperDB, ReaderDB, EDITOR_RANK
@@ -34,19 +34,21 @@ class UserDAO(BaseDAO[UserDB]):
         tg_id: int | None = None,
         username: str | None = None,
         name: str | None = None,
+        *,
+        ds_id: int | None = None,
     ):
         filters = []
         if user_id is not None:
             filters.append(self.model.id == user_id)
         elif tg_id is not None:
             filters.append(self.model.tg_id == tg_id)
-        elif username and username.strip().lstrip('@'):
-            filters.append(
-                func.lower(TgUserDB.username).contains(
-                    username.strip().lstrip('@').lower(),
-                    autoescape=True,
-                )
-            )
+        elif ds_id is not None:
+            filters.append(DsUserDB.ds_id == ds_id)
+        elif username and (search_username := username.strip().lstrip('@').strip().lower()):
+            filters.extend((
+                func.lower(TgUserDB.username).contains(search_username, autoescape=True),
+                func.lower(DsUserDB.username).contains(search_username, autoescape=True),
+            ))
         elif name and name.strip():
             filters.append(
                 func.lower(func.coalesce(self.model._name, TgUserDB.fullname)).contains(
@@ -54,10 +56,15 @@ class UserDAO(BaseDAO[UserDB]):
                     autoescape=True,
                 )
             )
+            filters.append(
+                func.lower(func.coalesce(func.nullif(DsUserDB.global_name, ''), DsUserDB.username))
+                .contains(name.strip().lower(), autoescape=True)
+            )
 
         query = (
             select(self.model)
             .outerjoin(TgUserDB, TgUserDB.tg_id == self.model.tg_id)
+            .outerjoin(DsUserDB, DsUserDB.user_id == self.model.id)
             .order_by(
                 func.lower(
                     func.coalesce(TgUserDB.fullname, TgUserDB.username, self.model._name, '')
@@ -79,9 +86,11 @@ class UserDAO(BaseDAO[UserDB]):
         name: str | None = None,
         page: int | None = None,
         per_page: int = 5,
+        *,
+        ds_id: int | None = None,
     ):
         return await self.paginate(
-            self._search_users_query(user_id, tg_id, username, name),
+            self._search_users_query(user_id, tg_id, username, name, ds_id=ds_id),
             page,
             per_page,
         )
@@ -112,8 +121,10 @@ class UserDAO(BaseDAO[UserDB]):
         name: str | None = None,
         page: int | None = None,
         per_page: int = 5,
+        *,
+        ds_id: int | None = None,
     ):
-        query = self._search_users_query(user_id, tg_id, username, name)
+        query = self._search_users_query(user_id, tg_id, username, name, ds_id=ds_id)
         if page is not None:
             query = query.offset(page * per_page).limit(per_page)
         result = await self.session.execute(query)
@@ -255,6 +266,45 @@ class TgUserDAO(BaseDAO[TgUserDB]):
 
     async def query_by_tg_id(self, tg_id: int):
         return await self.find_one_or_none({'tg_id':tg_id})
+
+    async def upsert(self, tg_id: int, fullname: str | None, username: str | None) -> TgUserDB:
+        values = {'fullname': fullname, 'username': username}
+        statement = insert(self.model).values(tg_id=tg_id, **values).on_conflict_do_update(
+            index_elements=['tg_id'],
+            set_=values | {'updated_at': func.now()},
+        ).returning(self.model)
+        return (await self.session.execute(statement, execution_options={'populate_existing': True})).scalar_one()
+
+class DsUserDAO(BaseDAO[DsUserDB]):
+    model = DsUserDB
+
+    async def lock_by_ds_id(self, ds_id: int) -> DsUserDB | None:
+        return await self.session.scalar(
+            select(self.model).where(self.model.ds_id == ds_id).with_for_update(),
+        )
+
+    async def upsert(self, ds_id: int, username: str, global_name: str | None) -> DsUserDB:
+        values = {'username': username, 'global_name': global_name}
+        statement = insert(self.model).values(ds_id=ds_id, **values).on_conflict_do_update(
+            index_elements=['ds_id'],
+            set_=values | {'updated_at': func.now()},
+        ).returning(self.model)
+        return (await self.session.execute(statement, execution_options={'populate_existing': True})).scalar_one()
+
+
+class DsServerDAO(BaseDAO[DsServerDB]):
+    model = DsServerDB
+
+    async def list_discord_ids(self):
+        return (await self.session.execute(select(self.model.id, self.model.ds_id))).all()
+
+    async def upsert(self, ds_id: int, name: str) -> DsServerDB:
+        statement = insert(self.model).values(ds_id=ds_id, name=name).on_conflict_do_update(
+            index_elements=['ds_id'],
+            set_={'name': name, 'updated_at': func.now()},
+        ).returning(self.model)
+        return (await self.session.execute(statement, execution_options={'populate_existing': True})).scalar_one()
+
 
 class AdvancementDAO(BaseDAO[AdvancementDB]):
     model = AdvancementDB
@@ -998,6 +1048,8 @@ class DAO:
         self.chat = ChatDAO(self.session)
         self.tgchat = TgChatDAO(self.session)
         self.tguser = TgUserDAO(self.session)
+        self.ds_user = DsUserDAO(self.session)
+        self.ds_server = DsServerDAO(self.session)
         self.beyonder = BeyonderDAO(self.session)
         self.advancement = AdvancementDAO(self.session)
         self.user_metrics = UserMetricsDAO(self.session)

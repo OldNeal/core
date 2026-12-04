@@ -137,7 +137,9 @@ class ItemLogic(BaseLogic):
             stacks.append(item)
         return item
 
-    async def _change_item(self, item_id: int, quantity: int, give: bool):
+    async def _change_item(
+        self, item_id: int, quantity: int, give: bool, *, notify_recipient: bool,
+    ):
         self.check_permission()
         if not await self.dao.user.lock_inventories(self.purpose_user_id):
             raise UserDontFind()
@@ -166,28 +168,30 @@ class ItemLogic(BaseLogic):
         new_quantity = previous_quantity + (quantity if give else -quantity)
 
         await self.dao.flush()
-        await self.store.message.save_item_notification(
-            action='give' if give else 'take',
-            tg_id=purpose.tg_id,
-            user_id=purpose.id,
-            item_id=sketch.id,
-            quantity=quantity,
-            remaining=new_quantity,
-            settings=purpose.setting,
-            item_name=sketch.name,
-            item_emodzi=sketch.emodzi,
-        )
+        if notify_recipient:
+            await self.store.message.save_item_notification(
+                action='give' if give else 'take',
+                tg_id=purpose.tg_id,
+                ds_id=purpose.ds_id,
+                user_id=purpose.id,
+                item_id=sketch.id,
+                quantity=quantity,
+                remaining=new_quantity,
+                settings=purpose.setting,
+                item_name=sketch.name,
+                item_emodzi=sketch.emodzi,
+            )
         return AnswerItemChange(
             user=self.return_query_body(user),
             purpose=self.return_query_body(purpose),
             item=self._item_info(sketch, new_quantity),
         )
 
-    async def give(self, item_id: int, quantity: int):
-        return await self._change_item(item_id, quantity, give=True)
+    async def give(self, item_id: int, quantity: int, *, notify_recipient: bool = True):
+        return await self._change_item(item_id, quantity, give=True, notify_recipient=notify_recipient)
 
-    async def take(self, item_id: int, quantity: int):
-        return await self._change_item(item_id, quantity, give=False)
+    async def take(self, item_id: int, quantity: int, *, notify_recipient: bool = True):
+        return await self._change_item(item_id, quantity, give=False, notify_recipient=notify_recipient)
 
     async def transfer(self, item_id: int, quantity: int):
         if self.user_id == self.purpose_user_id:
@@ -213,19 +217,19 @@ class ItemLogic(BaseLogic):
             await self._credit_item(recipient_stacks, inventory.id, sketch.id, amount, stack.data)
         await self.dao.flush()
         new_quantity = sum(item.quantity for item in recipient_stacks)
-        if recipient.tg_id is not None:
-            await self.store.message.save_item_transfer_notification(
-                tg_id=recipient.tg_id,
-                user_id=recipient.id,
-                sender_id=sender.id,
-                sender_name=sender.name,
-                item_id=sketch.id,
-                quantity=quantity,
-                remaining=new_quantity,
-                settings=recipient.setting,
-                item_name=sketch.name,
-                item_emodzi=sketch.emodzi,
-            )
+        await self.store.message.save_item_transfer_notification(
+            tg_id=recipient.tg_id,
+            ds_id=recipient.ds_id,
+            user_id=recipient.id,
+            sender_id=sender.id,
+            sender_name=sender.name,
+            item_id=sketch.id,
+            quantity=quantity,
+            remaining=new_quantity,
+            settings=recipient.setting,
+            item_name=sketch.name,
+            item_emodzi=sketch.emodzi,
+        )
         return AnswerItemChange(
             user=self.return_query_body(sender),
             purpose=self.return_query_body(recipient),

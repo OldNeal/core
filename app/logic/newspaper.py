@@ -318,7 +318,7 @@ class NewsPaperLogic(BaseLogic):
         setting = NewsPaperSetting(news_paper.setting)
         return AnswerNewsPaperSettingValues(
             user=self.return_query_body(user),
-            values=setting.values,
+            values=setting.public_values,
         )
 
     async def settings_redact(self, parametrs: dict):

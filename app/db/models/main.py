@@ -21,6 +21,20 @@ class TgChatDB(Base):
     username: Mapped[str | None] = mapped_column(default=None)
     data: Mapped[dict | None] = mapped_column(JSON, default=None)
 
+class DsServerDB(Base):
+    ds_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    name: Mapped[str]
+
+
+class DsUserDB(Base):
+    ds_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    username: Mapped[str]
+    global_name: Mapped[str | None]
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey('UserDB.id', ondelete='SET NULL'), unique=True,
+    )
+
+
 class UserDB(Base):
     tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, default=None)
     _name: Mapped[str | None] = mapped_column(name='name', default=None)
@@ -32,6 +46,7 @@ class UserDB(Base):
     advancement_restored: Mapped[bool] = mapped_column(server_default=false())
     
     tg_user: Mapped[TgUserDB | None] = relationship(TgUserDB, uselist=False, lazy='joined', primaryjoin="foreign(TgUserDB.tg_id) == UserDB.tg_id", cascade='all')
+    ds_user: Mapped[DsUserDB | None] = relationship(lazy='joined')
     beyonder: Mapped[BeyonderDB | None] = relationship('BeyonderDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
     advancement_history: Mapped[list[AdvancementDB]] = relationship(
         back_populates='user', cascade='all, delete-orphan', passive_deletes=True,
@@ -48,7 +63,13 @@ class UserDB(Base):
  
     @property
     def name(self):
-        return self.tg_user.fullname if self._name is None and self.tg_user else self._name
+        if self._name is not None:
+            return self._name
+        telegram = self.tg_user.fullname if self.tg_user else None
+        discord = (self.ds_user.global_name or self.ds_user.username) if self.ds_user else None
+        if (self._setting or {}).get('name_source') == 'discord':
+            return discord or telegram
+        return telegram or discord
 
     @name.setter
     def name(self, value: str | None):
@@ -75,6 +96,10 @@ class UserDB(Base):
     @property
     def readers_by_news_paper_id(self):
         return {reader.news_paper_id:reader for reader in self.readers}
+
+    @property
+    def ds_id(self) -> int | None:
+        return self.ds_user.ds_id if self.ds_user is not None else None
 
 class ChatDB(Base):
     tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, default=None)

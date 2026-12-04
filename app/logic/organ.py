@@ -12,7 +12,7 @@ class OrganLogic(BaseLogic):
             return
         organ = user.member.organ
         await self.store.message.save_organ_notification(
-            action=action, tg_id=purpose.tg_id, user_id=purpose.id,
+            action=action, tg_id=purpose.tg_id, ds_id=purpose.ds_id, user_id=purpose.id,
             actor_id=user.id, actor_name=user.name,
             organ_id=organ.id, organ_name=organ.name,
             settings=purpose.setting, old_value=old_value, new_value=new_value,
@@ -335,7 +335,7 @@ class OrganLogic(BaseLogic):
     
     async def settings_values(self):
         user, setting = await self.check_permission('redact_setting')
-        return AnswerOrganSettingValues(user=self.return_query_body(user), values=setting.values)
+        return AnswerOrganSettingValues(user=self.return_query_body(user), values=setting.public_values)
 
     async def settings_redact(self, parametrs: dict):
         user, setting = await self.check_permission('redact_setting')

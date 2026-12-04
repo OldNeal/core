@@ -2,12 +2,15 @@ from pydantic import Field, ValidationInfo, field_validator, model_validator, co
 
 from app.db.models.organ import OrganDB
 from app.logic.setting.base import BaseSetting, BaseLogicValidate
-from app.validate.api.base import UserSettingValidate
+from app.validate.api.base import UserNameSource, UserSettingValidate
 from app.exception.setting import ChoisesValidateError
 
 NOTIFY_PLATFORMS = {
-    'telegram':'Телеграмм'
-    }
+    'auto': 'Все подключённые платформы',
+    'telegram': 'Telegram',
+    'discord': 'Discord',
+    'both': 'Telegram и Discord',
+}
 NOTIFY_TYPES = {
     'ephemeral_message':'Эфимерное сообщение', 
     'private_chat':'В личный чат с ботом'
@@ -23,12 +26,18 @@ class UserSetting(BaseSetting):
     notify_item_take: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_item_transfer: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_organ: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
-    notify_platform: str = Field(default=list(NOTIFY_PLATFORMS)[0], json_schema_extra={'group': 'notifications', 'choises':NOTIFY_PLATFORMS})
+    block_account_link_codes: bool = Field(default=False, json_schema_extra={'group': 'main'})
+    notify_platform: str = Field(default='auto', json_schema_extra={'group': 'notifications', 'choises': NOTIFY_PLATFORMS})
     notify_type: str = Field(default=list(NOTIFY_TYPES)[0], json_schema_extra={'group': 'notifications', 'choises':NOTIFY_TYPES})
+    use_telegram_features: bool = Field(default=True, json_schema_extra={'group': 'main'})
     use_ephemeral_message: bool = Field(default=True, json_schema_extra={'group': 'main'})
     use_rich_message: bool = Field(default=True, json_schema_extra={'group': 'main'})
+    use_discord_ephemeral_message: bool = Field(default=True, json_schema_extra={'group': 'main'})
 
     name: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
+    name_source: UserNameSource = Field(
+        default='telegram', json_schema_extra={'group': 'appearance', 'resettable': True},
+    )
     emodzi: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
     custom_emodzi_id: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
     description: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
@@ -46,7 +55,9 @@ class UserSetting(BaseSetting):
 
     @field_validator(
         'hidden_top', 'get_notify', 'notify_activity_points', 'notify_item_give',
-        'notify_item_take', 'notify_item_transfer', 'notify_organ', 'use_ephemeral_message', 'use_rich_message', mode='before'
+        'notify_item_take', 'notify_item_transfer', 'notify_organ', 'block_account_link_codes',
+        'use_telegram_features', 'use_ephemeral_message', 'use_rich_message',
+        'use_discord_ephemeral_message', mode='before'
     )
     @classmethod
     def _validate_bool_fields(cls, value, info: ValidationInfo):
@@ -73,5 +84,14 @@ class UserSetting(BaseSetting):
     def _validate_str_appearance_fields(cls, value, info: ValidationInfo):
         return cls._validate_str(value, info)
 
+    @field_validator('name_source', mode='before')
+    @classmethod
+    def _validate_name_source(cls, value, info: ValidationInfo):
+        return cls._validate_str(value, info)
+
     def model_dump_response(self):
-        return UserSettingValidate.model_validate(self)
+        settings = UserSettingValidate.model_validate(self)
+        if not self.use_telegram_features:
+            settings.use_ephemeral_message = False
+            settings.use_rich_message = False
+        return settings

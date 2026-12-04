@@ -28,13 +28,13 @@ class MessageStore(BaseStore):
 
     async def save_activity_point_notification(
         self,
-        tg_id: int,
+        tg_id: int | None,
         user_id: int,
         points: int,
         reason: str,
         settings: dict,
         *,
-        separate: bool = False,
+        ds_id: int | None = None,
     ):
         if not self._notifications_enabled(
             settings,
@@ -43,12 +43,8 @@ class MessageStore(BaseStore):
         ):
             return 0
         key = self.hashs_cls.GET_ACTIVITY_POINT
-        if separate:
-            key = f'{key}:{uuid4().hex}'
-        return await self.client.hset(
-            key,
-            mapping={
-                'tg_id': tg_id,
+        return await self._enqueue(
+            key, tg_id, ds_id, settings, {
                 'user_id': user_id,
                 'points': points,
                 'reason': reason,
@@ -58,7 +54,7 @@ class MessageStore(BaseStore):
     async def save_item_notification(
         self,
         action: str,
-        tg_id: int,
+        tg_id: int | None,
         user_id: int,
         item_id: int,
         quantity: int,
@@ -66,6 +62,7 @@ class MessageStore(BaseStore):
         settings: dict,
         item_name: str,
         item_emodzi: str | None = None,
+        *, ds_id: int | None = None,
     ):
         global_enabled = {
             'give': global_settings.TELEGRAM_NOTIFY_ITEM_GIVE,
@@ -77,10 +74,8 @@ class MessageStore(BaseStore):
             global_enabled,
         ):
             return 0
-        return await self.client.hset(
-            self.hashs_cls.item(action),
-            mapping={
-                'tg_id': tg_id,
+        return await self._enqueue(
+            self.hashs_cls.item(action), tg_id, ds_id, settings, {
                 'user_id': user_id,
                 'item_id': item_id,
                 'item_name': item_name,
@@ -94,13 +89,13 @@ class MessageStore(BaseStore):
         self, tg_id: int | None, user_id: int, sender_id: int,
         sender_name: str | None, item_id: int, item_name: str,
         item_emodzi: str | None, quantity: int, remaining: int, settings: dict,
+        *, ds_id: int | None = None,
     ):
-        if tg_id is None or not self._notifications_enabled(
+        if not self._notifications_enabled(
             settings, 'notify_item_transfer', global_settings.TELEGRAM_NOTIFY_ITEM_TRANSFER,
         ):
             return 0
-        return await self.client.hset(self.hashs_cls.item('transfer'), mapping={
-            'tg_id': tg_id,
+        return await self._enqueue(self.hashs_cls.item('transfer'), tg_id, ds_id, settings, {
             'user_id': user_id,
             'sender_id': sender_id,
             'sender_name': sender_name or '',
@@ -115,14 +110,14 @@ class MessageStore(BaseStore):
         self, action: str, tg_id: int | None, user_id: int,
         actor_id: int, actor_name: str | None, organ_id: int,
         organ_name: str, settings: dict, old_value=None, new_value=None,
+        *, ds_id: int | None = None,
     ):
         key = self.hashs_cls.organ(action)
-        if tg_id is None or not self._notifications_enabled(
+        if not self._notifications_enabled(
             settings, 'notify_organ', global_settings.TELEGRAM_NOTIFY_ORGAN,
         ):
             return 0
-        return await self.client.hset(key, mapping={
-            'tg_id': tg_id,
+        return await self._enqueue(key, tg_id, ds_id, settings, {
             'user_id': user_id,
             'actor_id': actor_id,
             'actor_name': actor_name or '',
@@ -131,6 +126,26 @@ class MessageStore(BaseStore):
             'old_value': '' if old_value is None else str(old_value),
             'new_value': '' if new_value is None else str(new_value),
         })
+
+    async def _enqueue(self, key, tg_id, ds_id, settings, payload):
+        platform = settings.get('notify_platform', 'auto')
+        telegram_key = f'{key}:{uuid4().hex}'
+        send_discord = platform in {'discord', 'both'} or (platform == 'auto' and ds_id is not None)
+        send_telegram = platform in {'telegram', 'both'} or (platform == 'auto' and tg_id is not None)
+
+        async with self.client.pipeline() as pipe:
+            if send_discord and ds_id is not None:
+                discord_key = telegram_key.replace('message:telegram:', 'message:discord:', 1)
+                discord_payload = {**payload, 'ds_id': ds_id}
+                if tg_id is not None:
+                    discord_payload.update(tg_id=tg_id, telegram_queued=int(send_telegram))
+                pipe.hset(discord_key, mapping=discord_payload)
+            if tg_id is not None and (send_telegram or (send_discord and ds_id is None)):
+                telegram_payload = {**payload, 'tg_id': tg_id}
+                if send_discord and ds_id is None:
+                    telegram_payload['discord_error'] = 'unlinked'
+                pipe.hset(telegram_key, mapping=telegram_payload)
+            return sum(await pipe.execute())
 
     @staticmethod
     def _notifications_enabled(

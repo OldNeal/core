@@ -44,8 +44,8 @@ async def promocode_create(
 )
 async def promocode_list(
     user_id: UserId,
-    page: int | None = Query(None, ge=0, description='Номер страницы'),
-    per_page: int = Query(5, ge=1, description='Результатов на странице'),
+    page: int | None = Query(None, ge=0),
+    per_page: int = Query(5, ge=1),
     session=Depends(get_session()),
 ):
     return await PromoCodeService(session, user_id).list_owned(page, per_page)
@@ -57,7 +57,7 @@ async def promocode_list(
 )
 async def promocode_info(
     user_id: UserId,
-    id: int = Query(gt=0, description='ID промокода'),
+    id: int = Query(gt=0),
     session=Depends(get_session()),
 ):
     return await PromoCodeService(session, user_id).info(id)
@@ -70,7 +70,7 @@ async def promocode_info(
 async def promocode_settings_redact(
     user_id: UserId,
     query: QueryPromoCodeSettings,
-    id: int = Query(gt=0, description='ID промокода'),
+    id: int = Query(gt=0),
     session=Depends(get_session()),
 ):
     return await PromoCodeService(session, user_id).settings_redact(id, query)
