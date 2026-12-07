@@ -1,21 +1,31 @@
+from functools import partial
+
+from pydantic import ValidationError
+
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
-from app.exception.base import UserDontFind
-from app.exception.item import ItemDontFindException, ItemQuantityException, ItemSelfTransferException
+from app.exception.base import ParametrValidationException, UserDontFind
+from app.exception.item import (
+    ItemDontFindException,
+    ItemQuantityException,
+    ItemSelfTransferException,
+    ItemUseUnavailableException,
+)
 from app.logic.base import BaseLogic, with_user
 from app.validate.api.item import (
+    MAX_STACK_QUANTITY,
     AnswerInventory,
     AnswerItemChange,
     AnswerItems,
     InventoryStackInfo,
     ItemInfo,
+    QueryItemUse,
+    SendNotificationArguments,
 )
-
-MAX_STACK_QUANTITY = 2_147_483_647
-
 
 @with_user('inventory')
 class ItemLogic(BaseLogic):
-    def _item_info(self, sketch: ItemSketchDB, quantity: int | None = None):
+    @staticmethod
+    def item_info(sketch: ItemSketchDB, quantity: int | None = None):
         return ItemInfo(
             item_id=sketch.id,
             name=sketch.name,
@@ -25,6 +35,7 @@ class ItemLogic(BaseLogic):
             emodzi=sketch.emodzi,
             custom_emodzi_id=sketch.custom_emodzi_id,
             data=sketch.data,
+            actions=sketch.actions,
             quantity=quantity,
         )
 
@@ -34,7 +45,7 @@ class ItemLogic(BaseLogic):
             per_page=per_page,
         )
         return AnswerItems(
-            items=[self._item_info(sketch) for sketch in sketches],
+            items=[self.item_info(sketch) for sketch in sketches],
             page=self.pagination(page, per_page, count),
             count=count,
         )
@@ -43,7 +54,7 @@ class ItemLogic(BaseLogic):
         sketch = await self.dao.item_sketch.query_by_id(item_id)
         if sketch is None:
             raise ItemDontFindException()
-        return self._item_info(sketch)
+        return self.item_info(sketch)
 
     async def get_inventory_item(self, item_id: int):
         sketch = await self.dao.item_sketch.query_by_id(item_id)
@@ -52,7 +63,7 @@ class ItemLogic(BaseLogic):
 
         user = await self.get_user(self.user_id, only_user=True)
         stacks = await self._item_stacks(user.inventory, sketch.id)
-        item = self._item_info(sketch, sum(stack.quantity for stack in stacks))
+        item = self.item_info(sketch, sum(stack.quantity for stack in stacks))
         item.stacks = [InventoryStackInfo.model_validate(stack) for stack in stacks]
         return item
 
@@ -70,7 +81,7 @@ class ItemLogic(BaseLogic):
         return AnswerInventory(
             user=self.return_query_body(self.user),
             purpose=self.return_query_body(purpose),
-            items=[self._item_info(sketch, quantity) for sketch, quantity in items],
+            items=[self.item_info(sketch, quantity) for sketch, quantity in items],
             page=self.pagination(page, per_page, count),
             count=count,
         )
@@ -137,6 +148,18 @@ class ItemLogic(BaseLogic):
             stacks.append(item)
         return item
 
+    async def move_stacks(
+        self, source: InventoryDB | None, target: InventoryDB, sketch_id: int, quantity: int,
+    ) -> int:
+        """Перенести предметы после блокировки обоих владельцев инвентарей."""
+        sender_stacks = await self._item_stacks(source, sketch_id)
+        taken = await self._take_items(sender_stacks, quantity)
+        recipient_stacks = await self._item_stacks(target, sketch_id)
+        for stack, amount in taken:
+            await self._credit_item(recipient_stacks, target.id, sketch_id, amount, stack.data)
+        await self.dao.flush()
+        return sum(item.quantity for item in recipient_stacks)
+
     async def _change_item(
         self, item_id: int, quantity: int, give: bool, *, notify_recipient: bool,
     ):
@@ -184,7 +207,7 @@ class ItemLogic(BaseLogic):
         return AnswerItemChange(
             user=self.return_query_body(user),
             purpose=self.return_query_body(purpose),
-            item=self._item_info(sketch, new_quantity),
+            item=self.item_info(sketch, new_quantity),
         )
 
     async def give(self, item_id: int, quantity: int, *, notify_recipient: bool = True):
@@ -194,30 +217,105 @@ class ItemLogic(BaseLogic):
         return await self._change_item(item_id, quantity, give=False, notify_recipient=notify_recipient)
 
     async def transfer(self, item_id: int, quantity: int):
+        return await self._transfer(item_id, quantity)
+
+    async def use(self, query: QueryItemUse):
+        sketch = await self.dao.item_sketch.query_by_id(query.item_id)
+        if sketch is None:
+            raise ItemDontFindException()
+        action = query.action
+        if action is None:
+            action = next(
+                (tag for tag in ('restore_activity_limit', 'send_notification') if tag in sketch.actions),
+                None,
+            )
+        metadata = sketch.actions.get(action)
+        if not isinstance(metadata, dict):
+            raise ItemUseUnavailableException()
+        handler = metadata.get('handler', action)
+        if handler == 'restore_activity_limit':
+            points = metadata.get('points')
+            if type(points) is not int or points <= 0:
+                raise ItemUseUnavailableException()
+            return await self._eat(sketch, query.stack_id, points)
+        if handler == 'send_notification':
+            if query.purpose_user_id is None:
+                raise ParametrValidationException(message='Укажите получателя письма в purpose_user_id')
+            return await self._transfer(query.item_id, 1, use=query, sketch=sketch)
+        raise ItemUseUnavailableException()
+
+    async def _eat(self, sketch: ItemSketchDB, stack_id: int, points: int):
+        if self.purpose_user_id != self.user_id:
+            raise ItemUseUnavailableException(message='Еду можно использовать только на себе')
+        if not await self.dao.user.lock_inventories(self.user_id):
+            raise UserDontFind()
+        user = await self.get_user(self.user_id, only_user=True)
+        stacks = await self._item_stacks(user.inventory, sketch.id)
+        stack = next((stack for stack in stacks if stack.id == stack_id), None)
+        if stack is None:
+            raise ItemDontFindException()
+        remaining = sum(item.quantity for item in stacks) - 1
+        await self._take_items([stack], 1)
+        await self.dao.flush()
+        restored = await self.store.activity.restore_activity_points_limit(user.id, points)
+        if not restored:
+            raise ItemUseUnavailableException(message='Лимит очков за сообщения ещё не израсходован')
+        body = self.return_query_body(user)
+        return AnswerItemChange(
+            user=body,
+            purpose=body,
+            item=self.item_info(sketch, remaining),
+        )
+
+    async def _transfer(
+        self,
+        item_id: int,
+        quantity: int,
+        *,
+        use: QueryItemUse | None = None,
+        sketch: ItemSketchDB | None = None,
+    ):
         if self.user_id == self.purpose_user_id:
             raise ItemSelfTransferException()
         if not await self.dao.user.lock_inventories(self.user_id, self.purpose_user_id):
             raise UserDontFind()
         sender = await self.get_user(self.user_id, only_user=True)
         recipient = await self.get_user(self.purpose_user_id)
-        sketch = await self.dao.item_sketch.query_by_id(item_id)
+        if sketch is None:
+            sketch = await self.dao.item_sketch.query_by_id(item_id)
         if sketch is None:
             raise ItemDontFindException()
+        if use is not None:
+            try:
+                arguments = SendNotificationArguments.model_validate(use.arguments)
+            except ValidationError as exc:
+                raise ParametrValidationException(
+                    message='Укажите текст письма в arguments.text (от 1 до 4000 символов)',
+                ) from exc
 
-        sender_stacks = await self._item_stacks(sender.inventory, sketch.id)
-        taken = await self._take_items(sender_stacks, quantity)
         inventory = recipient.inventory
         if inventory is None:
             inventory = InventoryDB()
             recipient.inventory = inventory
             await self.dao.flush()
 
-        recipient_stacks = await self._item_stacks(inventory, sketch.id)
-        for stack, amount in taken:
-            await self._credit_item(recipient_stacks, inventory.id, sketch.id, amount, stack.data)
-        await self.dao.flush()
-        new_quantity = sum(item.quantity for item in recipient_stacks)
-        await self.store.message.save_item_transfer_notification(
+        if use is None:
+            new_quantity = await self.move_stacks(sender.inventory, inventory, sketch.id, quantity)
+        else:
+            sender_stacks = await self._item_stacks(sender.inventory, sketch.id)
+            stack = next((stack for stack in sender_stacks if stack.id == use.stack_id), None)
+            if stack is None:
+                raise ItemDontFindException()
+            await self._take_items([stack], 1)
+            recipient_stacks = await self._item_stacks(inventory, sketch.id)
+            await self._credit_item(
+                recipient_stacks, inventory.id, sketch.id, 1, {**stack.data, 'text': arguments.text},
+            )
+            await self.dao.flush()
+            new_quantity = sum(item.quantity for item in recipient_stacks)
+
+        notification = partial(
+            self.store.message.save_item_transfer_notification,
             tg_id=recipient.tg_id,
             ds_id=recipient.ds_id,
             user_id=recipient.id,
@@ -230,8 +328,14 @@ class ItemLogic(BaseLogic):
             item_name=sketch.name,
             item_emodzi=sketch.emodzi,
         )
+        if use is None:
+            await notification()
+        else:
+            self.dao.session.info.setdefault('after_commit', []).append(
+                partial(notification, letter_text=arguments.text),
+            )
         return AnswerItemChange(
             user=self.return_query_body(sender),
             purpose=self.return_query_body(recipient),
-            item=self._item_info(sketch, new_quantity),
+            item=self.item_info(sketch, new_quantity),
         )

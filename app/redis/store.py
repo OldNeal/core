@@ -7,6 +7,7 @@ from app.redis.chat import ChatStore
 from app.redis.question import QuestionStore
 from app.redis.message import MessageStore
 from app.redis.account_link import AccountLinkStore
+from app.redis.organ import OrganApplicationStore, OrganInvitationStore
 
 class Store:
     def __init__(self, client: Redis = redis_client, **kwargs):
@@ -20,6 +21,8 @@ class Store:
         self.question = QuestionStore(client, **kwargs)
         self.message = MessageStore(client, **kwargs)
         self.account_link = AccountLinkStore(client, **kwargs)
+        self.organ_invitation = OrganInvitationStore(client, **kwargs)
+        self.organ_application = OrganApplicationStore(client, **kwargs)
 
     @classmethod
     async def start(self):

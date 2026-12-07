@@ -14,3 +14,8 @@ class ItemQuantityException(BaseException):
 class ItemSelfTransferException(BaseException):
     default_message = 'Нельзя передать предмет самому себе'
     status_code = 481
+
+
+class ItemUseUnavailableException(BaseException):
+    default_message = 'Предмет нельзя использовать'
+    status_code = 400

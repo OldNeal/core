@@ -73,6 +73,7 @@ class SettingParametrValidate(SettingParametrMetadata):
     """Полное описание параметра и его текущего значения в ответе API."""
 
     value: Any
+    text_value: str
     default_value: Any
     is_default_value: bool
     subparameters: list[SettingSubparameterValidate] | None = None

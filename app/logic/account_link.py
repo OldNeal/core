@@ -267,6 +267,9 @@ class AccountLinkLogic(BaseLogic):
         if request.expires_at <= datetime.now(timezone.utc):
             raise AccountLinkExpiredError()
 
+        await self.dao.record_organ_account_removal(
+            former_owner.id, actor_user_id=initiator.id, reason='account_merged',
+        )
         session = self.dao.session
         if from_telegram:
             former_owner.ds_user = None

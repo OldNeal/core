@@ -36,7 +36,7 @@ class HiddenOrganError(OrganException):
     status_code = 465
 
 class ClosenOrganError(OrganException):
-    default_message = 'Организация не принимает участников'
+    default_message = 'Прямое вступление в организацию закрыто'
     status_code = 466
     
 class ExistRankError(OrganException):
@@ -54,3 +54,62 @@ class DontEnterPurposeError(OrganException):
 class OrganHasOtherMembersError(OrganException):
     default_message = 'Удалить организацию можно, только если владелец — единственный участник'
     status_code = 476
+
+
+class OrganEventNotFoundError(OrganException):
+    default_message = 'Запись летописи не найдена'
+    status_code = 404
+
+
+class OrganChronicleAlreadyRestoredError(OrganException):
+    default_message = 'Летопись организации уже восстановлена'
+    status_code = 409
+
+
+class OrganInvitationNotFoundError(OrganException):
+    default_message = 'Приглашение не найдено или больше не действует'
+    status_code = 404
+
+
+class OrganInvitationsDisabledError(OrganException):
+    default_message = 'Приглашения в эту организацию отключены'
+    status_code = 478
+
+
+class OrganInvitationAlreadyExistsError(OrganException):
+    default_message = 'У пользователя уже есть действующее приглашение в эту организацию'
+    status_code = 479
+
+
+class OrganApplicationNotFoundError(OrganException):
+    default_message = 'Заявка на вступление не найдена или больше не действует'
+    status_code = 404
+
+
+class OrganApplicationsDisabledError(OrganException):
+    default_message = 'Заявки на вступление в эту организацию отключены'
+    status_code = 403
+
+
+class OrganOpenForEntryError(OrganException):
+    default_message = 'Вход в организацию открыт. Вы можете вступить напрямую.'
+    status_code = 400
+
+
+class OrganApplicationAlreadyExistsError(OrganException):
+    default_message = 'У пользователя уже есть действующая заявка в эту организацию'
+    status_code = 409
+
+
+class WarehouseNotFoundError(BaseException):
+    status_code = 404
+    default_message = 'Склад не найден'
+
+
+class WarehouseNotEmptyError(BaseException):
+    status_code = 409
+    default_message = 'Удалить можно только пустой склад'
+
+
+class OrganWarehousesNotEmptyError(WarehouseNotEmptyError):
+    default_message = 'Перед удалением организации освободите её склады'

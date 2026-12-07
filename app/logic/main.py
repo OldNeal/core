@@ -312,6 +312,9 @@ class MainLogic(BaseLogic):
     async def delete_user(self, user_id: int):
         if user_id != self.user_id:
             self.check_permission()
+        if not await self.dao.user.lock_organ_membership(user_id):
+            raise UserDontFind()
+        await self.dao.record_organ_account_removal(user_id, actor_user_id=self.user_id, reason='account_deleted')
         user = await self.dao.user.query_by_user_id(user_id)
         if user is None:
             raise UserDontFind()

@@ -76,6 +76,7 @@ class UserSettingValidate(BaseAPIValidate):
     name_source: UserNameSource = 'telegram'
     get_notify: bool
     notify_activity_points: bool = True
+    notify_limits: bool = True
     notify_item_give: bool = True
     notify_item_take: bool = True
     notify_item_transfer: bool = True
@@ -179,6 +180,14 @@ class ForButtons(AnswerBaseBody):
     is_give: bool = False
     is_news: bool = False
     is_delete: bool = False
+    is_invite: bool = False
+    is_organ_invitation_list: bool = False
+    is_join_organ: bool | None = None
+    is_apply: bool = False
+    is_review_application: bool = False
+    is_send_announcement: bool = False
+    is_manage_warehouse: bool = False
+    is_manage_warehouse_access: bool = False
 
 class AnswerMain(AnswerBaseBody):
     message: str

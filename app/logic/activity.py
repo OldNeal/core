@@ -1,23 +1,31 @@
 from datetime import datetime, time, timedelta, timezone
 
 from app.db.models.item import InventoryDB
-from app.logic.achievement import AchievementLogic
-from app.logic.base import with_user
 from app.exception.base import UserDontFind
 from app.exception.item import ItemDontFindException
-from config import settings
-from app.validate.api.base import AnswerActivityPoints, AnswerActivityPointsLimit, AnswerActivityPointsGlobalLimitReset
-from app.logic.item import ItemLogic
 from app.logging.achievement import ANSWER_REWARD, MESSAGE_REWARD
+from app.logic.achievement import AchievementLogic
+from app.logic.base import with_user
+from app.logic.item import ItemLogic
+from app.redis.activity import GET_ACTIVITY_POINTS_LIMIT_MESSAGE
+from app.validate.api.base import (
+    AnswerActivityPoints,
+    AnswerActivityPointsGlobalLimitReset,
+    AnswerActivityPointsLimit,
+)
+from config import settings
+
 
 ACTIVITY_POINTS_TAG = 'activity_point'
 ACTIVITY_POINTS_MESSAGE = 10
-GET_ACTIVITY_POINTS_LIMIT_MESSAGE = 1200
+ACTIVITY_POINTS_VOICE_MINUTE = 5
 MIN_ACTIVITY_POINTS_QUESTION = 15
+VOICE_REWARD = 'награда за голосовую активность Discord'
 
 
 @with_user(
     'get_activity_points_message',
+    'get_activity_points_voice',
     'get_activity_points_question',
     'get_activity_points_count',
     'get_activity_points_limit',
@@ -62,20 +70,50 @@ class ActivityLogic(ItemLogic):
             )
         return points, sum(item.quantity for item in stacks)
 
-    async def get_activity_points_message(self, count: int = 1):
+    async def _reserve_daily_activity_points(self, points: int, *, allow_partial: bool = False) -> int:
         now = datetime.now(timezone.utc)
         next_utc_midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=timezone.utc)
         seconds_until_reset = int((next_utc_midnight - now).total_seconds()) + 1
-        points = await self.store.activity.check_activity_points(
+        return await self.store.activity.check_activity_points(
             self.user_id,
-            count * ACTIVITY_POINTS_MESSAGE * settings.activity_points_factor,
+            points * settings.activity_points_factor,
             seconds_until_reset,
-            GET_ACTIVITY_POINTS_LIMIT_MESSAGE
+            GET_ACTIVITY_POINTS_LIMIT_MESSAGE,
+            allow_partial=allow_partial,
+        )
+
+    async def get_activity_points_message(self, count: int = 1):
+        points = await self._reserve_daily_activity_points(
+            count * ACTIVITY_POINTS_MESSAGE,
+            allow_partial=True,
         )
         points, total = await self.change_activity_points(self.user, points, MESSAGE_REWARD)
         await AchievementLogic(self.dao).record_reward(self.user.id, MESSAGE_REWARD, points, message_count=count)
         await self.dao.flush()
         self.botlog.get_activity_points(points, total, MESSAGE_REWARD, recipient_user_id=self.user.id, achievement_tracked=True)
+        await self._notify_activity_limit()
+        return self._activity_reward_answer(points, total)
+
+    async def get_activity_points_voice(self, minutes: int) -> AnswerActivityPoints:
+        if self.user.ds_id is None:
+            raise UserDontFind()
+        points = await self._reserve_daily_activity_points(
+            min(minutes * ACTIVITY_POINTS_VOICE_MINUTE, GET_ACTIVITY_POINTS_LIMIT_MESSAGE),
+            allow_partial=True,
+        )
+        points, total = await self.change_activity_points(self.user, points, VOICE_REWARD)
+        await self.dao.flush()
+        self.botlog.get_activity_points(points, total, VOICE_REWARD, recipient_user_id=self.user.id)
+        await self._notify_activity_limit()
+        return self._activity_reward_answer(points, total)
+
+    async def _notify_activity_limit(self):
+        await self.store.message.save_limit_notification(
+            self.user, 'activity_points', self.store.activity.hashs.get_points(self.user.id),
+            GET_ACTIVITY_POINTS_LIMIT_MESSAGE,
+        )
+
+    def _activity_reward_answer(self, points: int, total: int) -> AnswerActivityPoints:
         return AnswerActivityPoints(
             user=self.return_query_body(self.user),
             purpose=self.return_query_body(self.user),

@@ -11,7 +11,7 @@ class ChatSetting(BaseSetting):
     redact_setting: ChatSettingEditorRole = Field(default='admin', json_schema_extra={'group': 'permission'})
     auto_delete_messages: bool = Field(default=False, json_schema_extra={'group': 'main'})
     message_ttl_minutes: int | None = Field(
-        default=None, ge=0, le=1440, json_schema_extra={'group': 'main'},
+        default=None, ge=0, le=1440, json_schema_extra={'group': 'main', 'value_format': 'minutes'},
     )
 
     @field_validator('auto_delete_messages', mode='before')

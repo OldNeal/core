@@ -1,5 +1,6 @@
 from app.logic.item import ItemLogic
 from app.service.base import BaseService
+from app.validate.api.item import QueryItemUse
 
 
 class ItemService(BaseService):
@@ -38,6 +39,9 @@ class ItemService(BaseService):
 
     async def transfer(self, item_id: int, quantity: int):
         return await self.logic.transfer(item_id, quantity)
+
+    async def use(self, query: QueryItemUse):
+        return await self.logic.use(query)
 
     async def get_activity_points(self, message_count: int = 1):
         return await self.logic.get_activity_points(message_count)

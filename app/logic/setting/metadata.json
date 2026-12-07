@@ -45,7 +45,12 @@
     "organ": {
       "name": "Настройки организации",
       "emodzi": "🏛️",
-      "description": "Оформление организации, ранги и права участников."
+      "description": "Оформление организации, ранги, права участников, приглашения и заявки на вступление."
+    },
+    "warehouse": {
+      "name": "Настройки склада",
+      "emodzi": "📦",
+      "description": "Название, описание и права участников на отдельном складе организации."
     },
     "news_paper": {
       "name": "Настройки газеты",
@@ -54,6 +59,55 @@
     }
   },
   "types": {
+    "warehouse": {
+      "name": {
+        "name": "Название склада",
+        "group": "appearance",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_length": 1,
+        "max_length": 50
+      },
+      "description": {
+        "name": "Описание склада",
+        "group": "appearance",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "max_length": 1000
+      },
+      "view": {
+        "name": "Просматривать склад",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом просмотра. Null наследует настройку организации.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9
+      },
+      "deposit": {
+        "name": "Класть предметы на склад",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом внесения. Null наследует настройку организации.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9
+      },
+      "withdraw": {
+        "name": "Забирать предметы со склада",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом изъятия. Null наследует настройку организации.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9
+      }
+    },
     "chat": {
       "auto_delete_messages": {
         "name": "Автоудаление ответов бота",
@@ -140,6 +194,16 @@
         "choises": null,
         "allowed_values": null,
         "depends_on": null
+      },
+      "notify_limits": {
+        "name": "Лимиты закончились",
+        "group": "notifications",
+        "description": "Уведомлять об исчерпании дневного лимита очков активности или вопросов.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": false,
+        "emodzi": "⏳",
+        "depends_on": [{"tag": "get_notify", "operator": "equals", "value": true}]
       },
       "notify_activity_points": {
         "name": "Уведомления о начислении очков активности",
@@ -243,7 +307,7 @@
       "notify_organ": {
         "name": "Уведомления организации",
         "group": "notifications",
-        "description": "Изменение ранга и титула, исключение и передача владения организацией.",
+        "description": "Приглашения в организации, изменение ранга и титула, исключение и передача владения.",
         "is_redact": true,
         "is_hidden": false,
         "resettable": false,
@@ -533,7 +597,7 @@
       "closen": {
         "name": "Приватный вход",
         "group": "main",
-        "description": "Ограничивает вступление в организацию.",
+        "description": "Отключает прямое вступление. Вступить можно по приглашению или после одобрения заявки, если эти способы включены.",
         "is_redact": true,
         "is_hidden": false,
         "resettable": false,
@@ -549,6 +613,56 @@
         "choises": null,
         "allowed_values": null,
         "depends_on": null
+      },
+      "invitations_enabled": {
+        "name": "Приглашения",
+        "group": "main",
+        "description": "Разрешает отправлять и принимать приглашения в организацию.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "emodzi": "✉️"
+      },
+      "invitation_ttl_minutes": {
+        "name": "Срок действия приглашения",
+        "group": "main",
+        "description": "Срок действия новых приглашений в минутах.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 1,
+        "max_value": 10080,
+        "emodzi": "⏳",
+        "depends_on": [
+          {"tag": "invitations_enabled", "operator": "equals", "value": true}
+        ]
+      },
+      "applications_enabled": {
+        "name": "Заявки на вступление",
+        "group": "main",
+        "description": "Разрешает подавать заявки при закрытом входе и принимать их владельцу.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "emodzi": "📝",
+        "depends_on": [
+          {"tag": "closen", "operator": "equals", "value": true}
+        ]
+      },
+      "application_ttl_minutes": {
+        "name": "Срок действия заявки",
+        "group": "main",
+        "description": "Срок действия новых заявок на вступление в минутах.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 1,
+        "max_value": 10080,
+        "emodzi": "⌛",
+        "depends_on": [
+          {"tag": "closen", "operator": "equals", "value": true},
+          {"tag": "applications_enabled", "operator": "equals", "value": true}
+        ]
       },
       "start_rank": {
         "name": "Стартовый ранг",
@@ -811,6 +925,82 @@
             "type": "str"
           }
         ]
+      },
+      "invite": {
+        "name": "Приглашать участников",
+        "group": "permission",
+        "description": "Отправлять приглашения могут участники с таким или более высоким рангом. Ранг главы — 0.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9,
+        "emodzi": "✉️"
+      },
+      "view_full_chronicle": {
+        "name": "Просматривать всю летопись",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом просмотра всех записей летописи организации, включая закрытые. По умолчанию право есть только у главы.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
+        "min_value": 0,
+        "max_value": 9,
+        "emodzi": "📜"
+      },
+      "send_announcement": {
+        "name": "Отправлять оповещения",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом оповещать участников организации. По умолчанию право есть у владельца.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9
+      },
+      "warehouse_view": {
+        "name": "Просматривать склады",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом просмотра содержимого склада.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9,
+        "emodzi": "🔍"
+      },
+      "warehouse_deposit": {
+        "name": "Класть предметы на склады",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом внесения предметов.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9,
+        "emodzi": "📥"
+      },
+      "warehouse_withdraw": {
+        "name": "Забирать предметы со складов",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом изъятия предметов.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9,
+        "emodzi": "📤"
+      },
+      "warehouse_manage": {
+        "name": "Управлять складами",
+        "group": "permission",
+        "description": "Наибольший номер ранга с правом создания, переименования и удаления складов.",
+        "is_redact": false,
+        "is_hidden": true,
+        "resettable": false,
+        "min_value": 0,
+        "max_value": 9,
+        "emodzi": "🗄️"
       },
       "redact_rank": {
         "name": "Изменять ранг",

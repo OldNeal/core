@@ -29,6 +29,10 @@ class CoreAPI(FastAPI):
             for name, field in model.model_fields.items():
                 if field.default is None:
                     properties[name]['default'] = None
+        for path in schema['paths'].values():
+            for method in ('get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'):
+                if method in path:
+                    path[method].pop('description', None)
         return schema
 
 

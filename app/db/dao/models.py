@@ -3,17 +3,17 @@ from app.db.dao.achievement import UserMetricsDAO
 from app.db.dao.promocode import PromoCodeDAO
 from app.db.models.main import ChatDB, DsServerDB, DsUserDB, TgChatDB, TgUserDB, UserDB
 from app.db.models.beyonder import AdvancementDB, BeyonderDB, PathDB, SequenceDB, GreatAncientDB
-from app.db.models.organ import OrganDB, MemberDB
+from app.db.models.organ import MemberDB, OrganDB, OrganEventDB, WarehouseAccessDB, WarehouseDB
 from app.db.models.newspaper import NewsPaperDB, ReaderDB, EDITOR_RANK
 from app.db.models.player import PlayerDB
 from app.db.models.question import EruditeDB, QuestionDB, AnswerQuestionDB, ResultsQuestionDB
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy import select, update, delete, func, join, or_, all_, and_, any_, cast, String
+from sqlalchemy import select, update, delete, func, join, or_, all_, and_, any_, case, cast, String
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import selectinload, joinedload
 from app.db.base import Base
-from datetime import datetime, date
+from datetime import UTC, datetime, date
 
 class UserDAO(BaseDAO[UserDB]):
     model = UserDB
@@ -97,6 +97,15 @@ class UserDAO(BaseDAO[UserDB]):
 
     async def query_by_user_id(self, user_id: int):
         return await self.find_one_or_none({'id':user_id})
+
+    async def lock_organ_membership(self, user_id: int) -> bool:
+        # The user row exists even before the first membership.
+        statement = (
+            select(self.model.id)
+            .where(self.model.id == user_id)
+            .with_for_update(key_share=True)
+        )
+        return await self.session.scalar(statement) is not None
 
     async def lock_inventories(self, *user_ids: int) -> bool:
         ids = set(user_ids)
@@ -582,6 +591,19 @@ class OrganDAO(BaseDAO[OrganDB]):
     model = OrganDB
     load = [selectinload(model.members)]
 
+    async def claim_chronicle_restore(self, organ_id: int) -> bool:
+        statement = (
+            update(self.model)
+            .where(self.model.id == organ_id, self.model.chronicle_restored.is_(False))
+            .values(chronicle_restored=True)
+            .returning(self.model.id)
+        )
+        return await self.session.scalar(statement) is not None
+
+    async def lock_by_id(self, organ_id: int) -> bool:
+        query = select(OrganDB.id).where(OrganDB.id == organ_id).with_for_update(key_share=True)
+        return await self.session.scalar(query) is not None
+
     async def search_by_name(self, name: str):
         try:
             query = select(self.model).where(or_(*[func.lower(self.model.name).contains(f'%{n}%') for n in name.lower().split(' ')]))
@@ -656,8 +678,80 @@ class OrganDAO(BaseDAO[OrganDB]):
             query = query.options(*self.load)
         return await self.paginate(query, page, per_page)
 
+class OrganEventDAO(BaseDAO[OrganEventDB]):
+    model = OrganEventDB
+
+    async def first_live_event_at(self, organ_id: int) -> datetime | None:
+        query = select(func.min(self.model.occurred_at)).where(
+            self.model.organ_id == organ_id, self.model.legacy_log_key.is_(None),
+        )
+        return await self.session.scalar(query)
+
+    async def import_log_events(self, rows: list[dict]) -> int:
+        statement = (
+            insert(self.model)
+            .values(rows)
+            .on_conflict_do_nothing(index_elements=[self.model.legacy_log_key])
+            .returning(self.model.id)
+        )
+        return len((await self.session.scalars(statement)).all())
+
+    def record(
+        self,
+        organ_id: int,
+        organ_name: str,
+        event_type: str,
+        *,
+        actor_user_id: int | None,
+        target_user_id: int | None = None,
+        owner_only: bool = False,
+        details: dict | None = None,
+    ) -> None:
+        self.session.add(OrganEventDB(
+            organ_id=organ_id,
+            organ_name=organ_name,
+            event_type=event_type,
+            occurred_at=datetime.now(UTC),
+            actor_user_id=actor_user_id,
+            target_user_id=target_user_id,
+            owner_only=owner_only,
+            details=details or {},
+        ))
+
+    def _visible_events(self, organ_id: int, owner: bool):
+        query = select(self.model).where(self.model.organ_id == organ_id)
+        if not owner:
+            query = query.where(self.model.owner_only.is_(False))
+        return query
+
+    async def list_events(
+        self, organ_id: int, owner: bool, page: int, per_page: int, event_type: str | None,
+        *, participant_id: int | None = None,
+        occurred_from: datetime | None = None, occurred_before: datetime | None = None,
+    ) -> tuple[list[OrganEventDB], int]:
+        query = self._visible_events(organ_id, owner)
+        if event_type is not None:
+            query = query.where(self.model.event_type == event_type)
+        if participant_id is not None:
+            query = query.where(or_(
+                self.model.actor_user_id == participant_id, self.model.target_user_id == participant_id,
+            ))
+        if occurred_from is not None:
+            query = query.where(self.model.occurred_at >= occurred_from)
+        if occurred_before is not None:
+            query = query.where(self.model.occurred_at < occurred_before)
+        return await self.paginate(query.order_by(self.model.occurred_at.desc(), self.model.id.desc()), page, per_page)
+
+    async def get_event(self, organ_id: int, owner: bool, event_id: int) -> OrganEventDB | None:
+        query = self._visible_events(organ_id, owner).where(self.model.id == event_id)
+        return await self.session.scalar(query)
+
+
 class MemberDAO(BaseDAO[MemberDB]):
     model = MemberDB
+
+    async def get_organ_id(self, user_id: int) -> int | None:
+        return await self.session.scalar(select(MemberDB.organ_id).where(MemberDB.user_id == user_id))
 
     async def query_by_user_id(self, user_id: int):
         return await self.find_one_or_none({'user_id':user_id})
@@ -788,18 +882,23 @@ class QuestionDAO(BaseDAO[QuestionDB]):
             query = query.options(*self.load)
         return query
 
+    def _matches_text(self, term: str):
+        return or_(
+            func.lower(self.model.body).contains(term, autoescape=True),
+            func.lower(func.coalesce(self.model.description, '')).contains(term, autoescape=True),
+        )
+
+    def _matches_content(self, term: str):
+        tags = case((func.json_typeof(self.model.tags) == 'array', self.model.tags))
+        tag = func.json_array_elements_text(tags).column_valued('question_tag')
+        matching_tag = select(1).where(func.lower(tag).contains(term, autoescape=True)).exists()
+        return or_(self._matches_text(term), matching_tag)
+
     async def search_paginated(self, value: str, page: int | None = None, per_page: int = 5):
-        search_value = value.strip().lower()
         query = self._questions_query().where(
             self.model.is_hidden.is_(False),
             self.model.is_deleted.is_(False),
-            or_(
-                func.lower(self.model.body).contains(search_value, autoescape=True),
-                func.lower(func.coalesce(self.model.description, '')).contains(
-                    search_value,
-                    autoescape=True,
-                ),
-            )
+            self._matches_text(value.strip().lower()),
         )
         return await self.paginate(query, page, per_page)
 
@@ -838,6 +937,9 @@ class QuestionDAO(BaseDAO[QuestionDB]):
         min_difficulty: int | None = None,
         max_difficulty: int | None = None,
         tag: str | None = None,
+        *,
+        include: list[str] | None = None,
+        exclude: list[str] | None = None,
     ):
         correct_answers_query = (
             select(func.count(AnswerQuestionDB.id))
@@ -905,6 +1007,12 @@ class QuestionDAO(BaseDAO[QuestionDB]):
             query = query.where(
                 func.lower(cast(self.model.tags, String)).contains(tag.strip().lower(), autoescape=True)
             )
+        included_terms = (term.strip().lower() for term in include or ())
+        excluded_terms = (term.strip().lower() for term in exclude or ())
+        query = query.where(
+            *(self._matches_content(term) for term in included_terms if term),
+            *(~self._matches_content(term) for term in excluded_terms if term),
+        )
         result = await self.session.execute(query)
         return result.unique().scalars().first()
 
@@ -985,6 +1093,40 @@ class InventoryDAO(BaseDAO[InventoryDB]):
     async def query_by_user_id(self, user_id: int):
         return await self.find_one_or_none({'user_id': user_id})
 
+    async def query_by_warehouse_id(self, warehouse_id: int):
+        return await self.find_one_or_none({'warehouse_id': warehouse_id})
+
+
+class WarehouseDAO(BaseDAO[WarehouseDB]):
+    model = WarehouseDB
+
+    async def list_for_member(self, organ_id: int, member_id: int):
+        query = (
+            select(WarehouseDB, WarehouseAccessDB)
+            .outerjoin(WarehouseAccessDB, and_(
+                WarehouseAccessDB.warehouse_id == WarehouseDB.id,
+                WarehouseAccessDB.member_id == member_id,
+            ))
+            .where(WarehouseDB.organ_id == organ_id)
+            .order_by(WarehouseDB.id)
+        )
+        return (await self.session.execute(query)).all()
+
+    async def has_items(self, *, organ_id: int, warehouse_id: int | None = None) -> bool:
+        query = (
+            select(ItemDB.id)
+            .join(InventoryDB, InventoryDB.id == ItemDB.inventory_id)
+            .join(WarehouseDB, WarehouseDB.id == InventoryDB.warehouse_id)
+            .where(WarehouseDB.organ_id == organ_id)
+        )
+        if warehouse_id is not None:
+            query = query.where(WarehouseDB.id == warehouse_id)
+        return await self.session.scalar(select(query.exists()))
+
+
+class WarehouseAccessDAO(BaseDAO[WarehouseAccessDB]):
+    model = WarehouseAccessDB
+
 
 class ItemDAO(BaseDAO[ItemDB]):
     model = ItemDB
@@ -1057,6 +1199,7 @@ class DAO:
         self.sequence = SequenceDAO(self.session)
         self.greatancient = GreatAncientDAO(self.session)
         self.organ = OrganDAO(self.session)
+        self.organ_event = OrganEventDAO(self.session)
         self.member = MemberDAO(self.session)
         self.news_paper = NewsPaperDAO(self.session)
         self.reader = ReaderDAO(self.session)
@@ -1067,8 +1210,27 @@ class DAO:
         self.results_question = ResultsQuestionDAO(self.session)
         self.item_sketch = ItemSketchDAO(self.session)
         self.inventory = InventoryDAO(self.session)
+        self.warehouse = WarehouseDAO(self.session)
+        self.warehouse_access = WarehouseAccessDAO(self.session)
         self.item = ItemDAO(self.session)
         self.promo_code = PromoCodeDAO(self.session)
+
+    async def record_organ_account_removal(self, user_id: int, *, actor_user_id: int, reason: str) -> None:
+        organ_id = await self.member.get_organ_id(user_id)
+        if organ_id is None or not await self.organ.lock_by_id(organ_id):
+            return
+        query = (
+            select(OrganDB.name, MemberDB.rank, MemberDB.titul)
+            .join(MemberDB, MemberDB.organ_id == OrganDB.id)
+            .where(OrganDB.id == organ_id, MemberDB.user_id == user_id)
+        )
+        row = (await self.session.execute(query)).one_or_none()
+        if row is not None:
+            self.organ_event.record(
+                organ_id, row.name, 'member_account_removed',
+                actor_user_id=actor_user_id, target_user_id=user_id,
+                details={'reason': reason, 'old_rank': row.rank, 'old_title': row.titul},
+            )
 
     async def flush(self):
         await self.session.flush()  

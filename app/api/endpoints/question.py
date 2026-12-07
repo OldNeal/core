@@ -106,13 +106,30 @@ async def question_random(
     difficulty: int | None = Query(None, ge=1, le=10),
     min_difficulty: int | None = Query(None, ge=1, le=10),
     max_difficulty: int | None = Query(None, ge=1, le=10),
-    tag: str | None = Query(None),
+    tag: str | None = Query(None, include_in_schema=False),
+    include: list[str] | None = Query(
+        None,
+        description='Все фрагменты должны встречаться в тегах, тексте вопроса или описании без учёта регистра.',
+    ),
+    exclude: list[str] | None = Query(
+        None,
+        description='Любое совпадение в тегах, тексте вопроса или описании исключает вопрос без учёта регистра.',
+    ),
     session=Depends(get_session()),
 ):
     return await QuestionService(
         session,
         user_id=user_id,
-    ).random_question(correct_count, incorrect_count, difficulty, min_difficulty, max_difficulty, tag)
+    ).random_question(
+        correct_count,
+        incorrect_count,
+        difficulty,
+        min_difficulty,
+        max_difficulty,
+        tag,
+        include=include,
+        exclude=exclude,
+    )
 
 
 @question_router.post('/my', response_model=AnswerMyQuestions, response_model_exclude_none=True)

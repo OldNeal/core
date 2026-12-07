@@ -12,8 +12,8 @@ class NewsPaperSetting(BaseSetting):
     custom_emodzi_id: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
     description: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
 
-    start_rank: int = Field(default=2, json_schema_extra={'group': 'main'})
-    editor_rank: int = Field(default=1, json_schema_extra={'group': 'permission'})
+    start_rank: int = Field(default=2, json_schema_extra={'value_format': 'rank', 'group': 'main'})
+    editor_rank: int = Field(default=1, json_schema_extra={'value_format': 'rank', 'group': 'permission'})
 
     @field_validator('name', 'emodzi', 'custom_emodzi_id', 'description', mode='before')
     @classmethod

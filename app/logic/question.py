@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import random
 from datetime import datetime, timedelta
 from functools import partial
@@ -365,6 +367,9 @@ class QuestionLogic(ActivityLogic):
         min_difficulty: int | None = None,
         max_difficulty: int | None = None,
         tag: str | None = None,
+        *,
+        include: list[str] | None = None,
+        exclude: list[str] | None = None,
     ):
         user = await self.check_erudite(self.user_id)
         await self.check_daily_question_limit(user.id)
@@ -382,6 +387,8 @@ class QuestionLogic(ActivityLogic):
             min_difficulty,
             max_difficulty,
             tag,
+            include=include,
+            exclude=exclude,
         )
         if question is None:
             raise QuestionDontFindException('Вопросы пока что закончились')
@@ -406,6 +413,10 @@ class QuestionLogic(ActivityLogic):
         )
         if not await self.store.question.take_question(user.id, MAX_DAILY_QUESTION_ANSWERS):
             raise QuestionDailyLimitException(max_daily_question_answers=MAX_DAILY_QUESTION_ANSWERS)
+        await self.store.message.save_limit_notification(
+            user, 'questions', self.store.question.daily_taken_questions_key(user.id),
+            MAX_DAILY_QUESTION_ANSWERS,
+        )
         return response
 
     async def my_questions(self, page: int | None = None, per_page: int = 5):

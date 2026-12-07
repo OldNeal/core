@@ -192,16 +192,61 @@ class BaseSetting(BaseLogicValidate):
         return SettingParametrValidate(
             **parameter_metadata,
             value=value,
+            text_value=self._format_value(name, value, metadata),
             default_value=default_value,
             is_default_value=self._is_default(name),
             subparameters=subparameters,
         )
+
+    def _format_value(self, name: str, value, metadata: dict) -> str:
+        field_options = type(self).model_fields[name].json_schema_extra or {}
+        value_format = field_options.get('value_format')
+        if value_format == 'minutes':
+            if value is None:
+                return 'Общий таймер бота'
+            if value == 0:
+                return 'Выключено'
+            return self._format_minutes(value)
+        if value_format == 'rank':
+            return 'По настройкам организации' if value is None else f'{value} ранг'
+        if value is None:
+            return '❌'
+        if isinstance(value, bool):
+            return '✅ Да' if value else '❌ Нет'
+        choices = metadata.get('choises') or {}
+        return choices.get(str(value), str(value))
+
+    @staticmethod
+    def _format_minutes(value: int) -> str:
+        parts = []
+        units = (
+            (1440, ('день', 'дня', 'дней')),
+            (60, ('час', 'часа', 'часов')),
+            (1, ('минута', 'минуты', 'минут')),
+        )
+        for size, forms in units:
+            count, value = divmod(value, size)
+            if count:
+                if 11 <= count % 100 <= 14:
+                    form = forms[2]
+                elif count % 10 == 1:
+                    form = forms[0]
+                elif 2 <= count % 10 <= 4:
+                    form = forms[1]
+                else:
+                    form = forms[2]
+                parts.append(f'{count} {form}')
+        return ' '.join(parts)
 
     def check_tag(self, data: dict) -> None:
         valid = set(self._all_fields())
         for tag in data:
             if tag not in valid:
                 raise ParametrExistError(parametr_tag=tag)
+
+    def is_editable(self, name: str) -> bool:
+        metadata = self._field_meta(name)
+        return metadata['is_redact'] and not metadata['is_hidden']
 
     @staticmethod
     def _validate_metadata_constraints(tag: str, value, metadata: dict) -> None:

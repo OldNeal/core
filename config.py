@@ -33,6 +33,7 @@ class Settings:
 
     TELEGRAM_NOTIFICATIONS_ENABLED = os.getenv('telegram_notifications_enabled', 'true').strip().lower() in {'t', 'true', '1'}
     TELEGRAM_NOTIFY_ACTIVITY_POINTS = os.getenv('telegram_notify_activity_points', 'true').strip().lower() in {'t', 'true', '1'}
+    TELEGRAM_NOTIFY_LIMITS = os.getenv('telegram_notify_limits', 'true').strip().lower() in {'t', 'true', '1'}
     TELEGRAM_NOTIFY_ITEM_GIVE = os.getenv('telegram_notify_item_give', 'true').strip().lower() in {'t', 'true', '1'}
     TELEGRAM_NOTIFY_ITEM_TAKE = os.getenv('telegram_notify_item_take', 'true').strip().lower() in {'t', 'true', '1'}
 

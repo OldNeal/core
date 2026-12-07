@@ -16,6 +16,7 @@ from app.validate.api.item import (
     ItemInfo,
     QueryItemChange,
     QueryItemTransfer,
+    QueryItemUse,
 )
 
 
@@ -96,6 +97,18 @@ async def item_transfer(
     session=Depends(get_session(commit=False), scope='function'),
 ):
     return await _change_item(query, user_id, session, 'transfer')
+
+
+@item_router.post('/use', response_model=AnswerItemChange, responses={
+    432: {'model': BaseExceptionResponse, 'description': 'Пользователь не найден'},
+    437: {'model': BaseExceptionResponse, 'description': ItemDontFindException.default_message},
+})
+async def item_use(
+    user_id: UserId,
+    query: QueryItemUse,
+    session=Depends(get_session(), scope='function'),
+):
+    return await ItemService(session, user_id, purpose_user_id=query.purpose_user_id).use(query)
 
 
 @item_router.post('/inventory', response_model=AnswerInventory)

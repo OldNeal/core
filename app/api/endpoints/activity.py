@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, Query
+
 from app.api.chat_response import ChatResponseRoute
-from app.api.depends.user import IsAdmin, UserId
 from app.api.depends.session import get_session
+from app.api.depends.user import IsAdmin, UserId
 from app.exception import get_exception_codes
+from app.exception.activity import ActivityPointLimitError
+from app.exception.base import UserDontFind
 from app.service.activity import ActivityService
 from app.validate.api.base import (
     AnswerActivityPoints,
@@ -22,13 +25,29 @@ activity_router = APIRouter(
 @activity_router.patch('', response_model=AnswerActivityPoints)
 async def activity_points(
     user_id: UserId,
-    message_count: int = Query(1),
+    message_count: int = Query(1, ge=1),
     session=Depends(get_session()),
 ):
     return await ActivityService(
         session,
         user_id=user_id,
     ).get_activity_points_message(message_count)
+
+
+@activity_router.patch(
+    '/voice',
+    response_model=AnswerActivityPoints,
+    responses={
+        error.status_code: {'description': error.default_message, 'model': error.model_response}
+        for error in (UserDontFind, ActivityPointLimitError)
+    },
+)
+async def activity_points_voice(
+    user_id: UserId,
+    voice_minutes: int = Query(..., ge=1, description='Полные минуты голосовой активности Discord'),
+    session=Depends(get_session()),
+) -> AnswerActivityPoints:
+    return await ActivityService(session, user_id=user_id).get_activity_points_voice(voice_minutes)
 
 
 @activity_router.get('/points', response_model=AnswerActivityPoints)

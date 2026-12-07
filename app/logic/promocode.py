@@ -199,7 +199,7 @@ class PromoCodeLogic(BaseLogic):
             result = AnswerPromoCodeActivation(
                 promo_code=PromoCodeInfo.model_validate(promo),
                 items=[
-                    item_logic._item_info(reward.sketch, reward.quantity)
+                    item_logic.item_info(reward.sketch, reward.quantity)
                     for reward in promo.items
                 ],
                 activation_count=redemption.activation_count,

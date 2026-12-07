@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from app.logic.question import QuestionLogic
 from app.service.base import BaseService
 from app.validate.api.question import QueryQuestionCreate, QueryQuestionUpdate
@@ -40,6 +42,9 @@ class QuestionService(BaseService):
         min_difficulty: int | None = None,
         max_difficulty: int | None = None,
         tag: str | None = None,
+        *,
+        include: list[str] | None = None,
+        exclude: list[str] | None = None,
     ):
         return await self.logic.random_question(
             correct_count,
@@ -48,6 +53,8 @@ class QuestionService(BaseService):
             min_difficulty,
             max_difficulty,
             tag,
+            include=include,
+            exclude=exclude,
         )
 
     async def my_questions(self, page: int | None = None, per_page: int = 5):

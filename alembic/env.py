@@ -9,7 +9,7 @@ from app.db.base import Base, DATABASE_URL
 from app.db.models.achievement import UserActivityDayDB, UserMetricsDB
 from app.db.models.beyonder import AdvancementDB, BeyonderDB, PathDB, SequenceDB, GreatAncientDB
 from app.db.models.main import ChatDB, DsServerDB, DsUserDB, TgChatDB, TgUserDB, UserDB
-from app.db.models.organ import OrganDB, MemberDB
+from app.db.models.organ import MemberDB, OrganDB, OrganEventDB, WarehouseAccessDB, WarehouseDB
 from app.db.models.newspaper import NewsPaperDB, ReaderDB
 from app.db.models.player import PlayerDB
 from app.db.models.question import QuestionDB, EruditeDB

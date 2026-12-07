@@ -1,4 +1,7 @@
-from sqlalchemy import String, BigInteger, ForeignKey, Numeric, JSON, inspect
+from datetime import datetime
+
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, JSON, String, UniqueConstraint, inspect, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from typing import TYPE_CHECKING
@@ -6,8 +9,12 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.db.models.main import UserDB
 
+DEFAULT_WAREHOUSE_NAME = 'Общий склад'
+
+
 class OrganDB(Base):
     name: Mapped[str] = mapped_column(String(50))
+    chronicle_restored: Mapped[bool] = mapped_column(server_default=text('false'))
     emodzi: Mapped[str | None] = mapped_column(default=None)
     custom_emodzi_id: Mapped[str | None] = mapped_column(default=None)
     description: Mapped[str | None] = mapped_column(default=None)
@@ -63,4 +70,37 @@ class MemberDB(Base):
     @property
     def rank_name(self):
         return self.organ.rank_names.get(self.rank, 'Участник')
-    
+
+
+class OrganEventDB(Base):
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # Historical IDs remain valid even after the related records are deleted.
+    organ_id: Mapped[int] = mapped_column()
+    organ_name: Mapped[str] = mapped_column(String(50))
+    event_type: Mapped[str] = mapped_column(String(40))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor_user_id: Mapped[int | None]
+    target_user_id: Mapped[int | None]
+    owner_only: Mapped[bool] = mapped_column(default=False)
+    details: Mapped[dict] = mapped_column(JSONB, default=dict)
+    legacy_log_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+
+    __table_args__ = (Index('ix_organ_event_organ_time', organ_id, occurred_at.desc(), id.desc()),)
+
+
+class WarehouseDB(Base):
+    organ_id: Mapped[int] = mapped_column(ForeignKey('OrganDB.id', ondelete='CASCADE'), index=True)
+    name: Mapped[str] = mapped_column(String(50))
+    setting: Mapped[dict] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
+
+
+class WarehouseAccessDB(Base):
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey('WarehouseDB.id', ondelete='CASCADE'))
+    member_id: Mapped[int] = mapped_column(ForeignKey('MemberDB.id', ondelete='CASCADE'), index=True)
+    view: Mapped[bool | None]
+    deposit: Mapped[bool | None]
+    withdraw: Mapped[bool | None]
+
+    __table_args__ = (
+        UniqueConstraint('warehouse_id', 'member_id', name='uq_warehouse_access_member'),
+    )

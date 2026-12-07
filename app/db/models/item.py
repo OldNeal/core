@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, ForeignKey, JSON
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, JSON, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from typing import TYPE_CHECKING
@@ -14,6 +14,7 @@ class ItemSketchDB(Base):
     emodzi: Mapped[str | None] = mapped_column(default=None)
     custom_emodzi_id: Mapped[str | None] = mapped_column(default=None)
     data: Mapped[dict] = mapped_column(JSON, default={})
+    actions: Mapped[dict] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
     items: Mapped[list['ItemDB']] = relationship(
         'ItemDB',
         uselist=True,
@@ -47,8 +48,17 @@ class ItemDB(Base):
 
 
 class InventoryDB(Base):
-    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('UserDB.id'))
-    user: Mapped['UserDB'] = relationship('UserDB', uselist=False, lazy='select', back_populates='inventory')
+    user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey('UserDB.id'))
+    warehouse_id: Mapped[int | None] = mapped_column(
+        ForeignKey('WarehouseDB.id', name='fk_inventory_warehouse', ondelete='CASCADE'),
+    )
+    user: Mapped['UserDB | None'] = relationship('UserDB', uselist=False, lazy='select', back_populates='inventory')
+    __table_args__ = (
+        UniqueConstraint('warehouse_id', name='uq_inventory_warehouse'),
+        CheckConstraint(
+            '(user_id IS NULL) <> (warehouse_id IS NULL)', name='ck_inventory_one_owner',
+        ),
+    )
     items: Mapped[list[ItemDB]] = relationship(
         'ItemDB',
         uselist=True,

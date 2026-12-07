@@ -1,5 +1,6 @@
 from app.logic.activity import ActivityLogic
 from app.service.base import BaseService
+from app.validate.api.base import AnswerActivityPoints
 
 
 class ActivityService(BaseService):
@@ -20,6 +21,9 @@ class ActivityService(BaseService):
 
     async def get_activity_points_message(self, count: int = 1):
         return await self.logic.get_activity_points_message(count)
+
+    async def get_activity_points_voice(self, minutes: int) -> AnswerActivityPoints:
+        return await self.logic.get_activity_points_voice(minutes)
 
     async def get_activity_points_count(self):
         return await self.logic.get_activity_points_count()

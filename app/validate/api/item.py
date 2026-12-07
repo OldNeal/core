@@ -1,10 +1,15 @@
-from pydantic import Field
+from typing import Annotated
+
+from pydantic import Field, JsonValue, StringConstraints
 from app.validate.api.base import (
     AnswerBaseBody,
     AnswerBody,
     BaseAPIValidate,
     Page,
 )
+
+
+MAX_STACK_QUANTITY = 2_147_483_647
 
 
 class QueryItemChange(BaseAPIValidate):
@@ -16,12 +21,25 @@ class QueryItemChange(BaseAPIValidate):
 class QueryItemTransfer(BaseAPIValidate):
     purpose_user_id: int = Field(gt=0, le=2_147_483_647)
     item_id: int = Field(gt=0, le=2_147_483_647)
-    quantity: int = Field(default=1, gt=0, le=2_147_483_647)
+    quantity: int = Field(default=1, gt=0, le=MAX_STACK_QUANTITY)
 
 
 class InventoryStackInfo(BaseAPIValidate):
     id: int
     quantity: int
+    data: dict
+
+
+class QueryItemUse(BaseAPIValidate):
+    action: str | None = Field(default=None, min_length=1)
+    purpose_user_id: int | None = Field(default=None, gt=0, le=MAX_STACK_QUANTITY)
+    item_id: int = Field(gt=0, le=MAX_STACK_QUANTITY)
+    stack_id: int = Field(gt=0, le=MAX_STACK_QUANTITY)
+    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class SendNotificationArguments(BaseAPIValidate):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 
 class ItemInfo(BaseAPIValidate):
@@ -33,6 +51,7 @@ class ItemInfo(BaseAPIValidate):
     emodzi: str | None = None
     custom_emodzi_id: str | None = None
     data: dict
+    actions: dict
     quantity: int | None = None
     stacks: list[InventoryStackInfo] | None = None
 

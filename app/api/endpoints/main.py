@@ -42,7 +42,7 @@ base_router = APIRouter(dependencies=[Depends(get_chat_id)])
 main_router = APIRouter(prefix='', tags=['main'], responses=get_exception_codes(types=['main', 'settings']), route_class=ChatResponseRoute)
 
 SettingTypeQuery = Annotated[
-    Literal['user', 'organ', 'news_paper', 'chat'],
+    Literal['user', 'organ', 'warehouse', 'news_paper', 'chat'],
     Query(alias='type'),
 ]
 

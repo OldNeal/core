@@ -32,6 +32,12 @@ async def lifespan(app: FastAPI):
     await redis_client.aclose()
 
 class BaseHashs:
+    LIMIT_NOTIFIED = 'message:limit-notified:{counter_key}'
+
+    @classmethod
+    def limit_notified(cls, counter_key: str) -> str:
+        return cls.LIMIT_NOTIFIED.format(counter_key=counter_key)
+
     @staticmethod
     def discord_field(internal_id: int) -> str:
         return f'discord:{internal_id}'

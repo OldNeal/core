@@ -41,8 +41,13 @@ from .question import (
     QuestionAlreadyAnsweredException,
     QuestionDailyLimitException,
 )
-from .item import ItemDontFindException, ItemQuantityException, ItemSelfTransferException
+from .item import ItemDontFindException, ItemQuantityException, ItemSelfTransferException, ItemUseUnavailableException
 from .organ import DontMemberError, ALreadyOwnerError, DontEnterPurposeError, ExistRankError, ExistOrganError, InOneOrganError, ALreadyMemberError, OrganPermissioError, OrganPermissionNewRankError, OrganPermissionPurposeRankError, ClosenOrganError, HiddenOrganError, OrganHasOtherMembersError
+from .organ import (
+    OrganInvitationAlreadyExistsError,
+    OrganInvitationNotFoundError,
+    OrganInvitationsDisabledError,
+)
 from .logs import DontLogFileException, DontHavePermissionException, DontExistCategoryException
 from .newspaper import ExistNewsPaperError, ReaderError, NewsPaperPermissioError, NewsPaperHasOtherReadersError
 from .setting import ParametrValidateError, ParametrExistError, RankValidateError, ChoisesValidateError
@@ -103,6 +108,9 @@ exceptions: list[type[BaseException]] = [
     ALreadyOwnerError, 
     DontEnterPurposeError,
     OrganHasOtherMembersError,
+    OrganInvitationAlreadyExistsError,
+    OrganInvitationNotFoundError,
+    OrganInvitationsDisabledError,
     RankValidateError,
     ParametrExistError,
     ChoisesValidateError,
@@ -122,6 +130,7 @@ exceptions: list[type[BaseException]] = [
     ItemDontFindException,
     ItemQuantityException,
     ItemSelfTransferException,
+    ItemUseUnavailableException,
     MethodActionFullStudyError,
     HaveActivityPointsError,
     UpseqError
