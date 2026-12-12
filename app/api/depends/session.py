@@ -17,11 +17,13 @@ def get_session(commit: bool = True):
                 if commit:
                     await session.commit()
             except BaseException:
+                session.info.pop('after_commit', None)
                 await run_transaction_callbacks(session, 'after_rollback')
                 await session.rollback()
                 raise
             else:
                 if commit:
+                    session.info.pop('after_rollback', None)
                     await run_transaction_callbacks(session, 'after_commit')
             finally:
                 await session.close()

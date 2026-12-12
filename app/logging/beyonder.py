@@ -1,41 +1,15 @@
 import json
 from datetime import UTC, datetime
-from pathlib import Path
-from zipfile import ZipFile
 
 from app.logging.files import LogFiles
-from app.logging.paths import LogPaths
 
 
 OPERATIONS = {'DRINK': 'add', 'UPSEQ': 'up', 'DOWNSEQ': 'down', 'KILL': 'kill'}
 
 
-def _records():
-    files = LogFiles.get_by_type('beyonder')
-    directory = Path(LogPaths.beyonder)
-    if directory.resolve() == Path(LogPaths.logs).resolve() / directory.relative_to(LogPaths.logs):
-        files += sorted(
-            file for file in directory.glob('*.log.zip')
-            if file.is_file() and not file.is_symlink()
-        )
-
-    for file in files:
-        if file.name.split('_', 1)[0].upper() not in OPERATIONS:
-            continue
-        if file.suffix == '.zip':
-            with ZipFile(file) as archive:
-                for member in archive.infolist():
-                    if not member.is_dir() and Path(member.filename).suffix == '.log':
-                        with archive.open(member) as stream:
-                            yield from stream
-        else:
-            with file.open('rb') as stream:
-                yield from stream
-
-
 def read_advancement_logs(user_id: int, admins: set[int] | list[int]) -> list[dict]:
     events = {}
-    for line in _records():
+    for line in LogFiles.iter_lines('beyonder', *OPERATIONS):
         try:
             record = json.loads(line)['record']
             operation = OPERATIONS.get(record['level']['name'])

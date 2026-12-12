@@ -5,7 +5,7 @@ class NewsPaperException(BaseException):
 
 class NewsPaperPermissioError(BaseException):
     default_message = 'Нет доступа'    
-    status_code = 472
+    status_code = 403
 
 class ExistNewsPaperError(NewsPaperException):
     default_message = 'Газета не найдена'
@@ -17,7 +17,7 @@ class ReaderError(NewsPaperException):
 
 class AlreadyReaderError(NewsPaperException):
     default_message = 'Вы уже читатель этой газеты'
-    status_code = 474
+    status_code = 431
 
 class NewsPaperHasOtherReadersError(NewsPaperException):
     default_message = 'Удалить газету можно, только если владелец — единственный читатель'

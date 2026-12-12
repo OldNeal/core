@@ -213,6 +213,10 @@ class BaseSetting(BaseLogicValidate):
             return '❌'
         if isinstance(value, bool):
             return '✅ Да' if value else '❌ Нет'
+        if metadata.get('value_type') == 'list':
+            if value_format == 'achievement_count':
+                return f"{len(value)} из {metadata['max_items']} достижений"
+            return str(len(value))
         choices = metadata.get('choises') or {}
         return choices.get(str(value), str(value))
 
@@ -251,6 +255,42 @@ class BaseSetting(BaseLogicValidate):
     @staticmethod
     def _validate_metadata_constraints(tag: str, value, metadata: dict) -> None:
         value_type = metadata.get('value_type') or metadata.get('type')
+        if value_type == 'list':
+            if not isinstance(value, list):
+                raise ParametrValidateError(
+                    parametr_tag=tag, value=value, parametr_type='списком',
+                )
+            minimum = metadata.get('min_items')
+            maximum = metadata.get('max_items')
+            if minimum is None:
+                minimum = metadata.get('min_length')
+            if maximum is None:
+                maximum = metadata.get('max_length')
+            if (minimum is not None and len(value) < minimum) or (
+                maximum is not None and len(value) > maximum
+            ):
+                bounds = []
+                if minimum is not None:
+                    bounds.append(f'не менее {minimum}')
+                if maximum is not None:
+                    bounds.append(f'не более {maximum}')
+                raise ParametrValidateError(
+                    parametr_tag=tag, value=value,
+                    parametr_type=f'списком с числом элементов {" и ".join(bounds)}',
+                )
+            item_types = {'str': str, 'int': int, 'float': float, 'bool': bool}
+            item_type = metadata.get('item_type')
+            if item_type is not None and any(type(item) is not item_types[item_type] for item in value):
+                raise ParametrValidateError(
+                    parametr_tag=tag, value=value,
+                    parametr_type=f'списком с элементами типа {item_type}',
+                )
+            if metadata.get('unique_items') and any(item in value[:index] for index, item in enumerate(value)):
+                raise ParametrValidateError(
+                    parametr_tag=tag, value=value,
+                    parametr_type='списком без повторяющихся элементов',
+                )
+
         if value_type == 'str-int' and (
             not isinstance(value, str) or re.fullmatch(r'[0-9]+', value) is None
         ):
@@ -261,7 +301,9 @@ class BaseSetting(BaseLogicValidate):
             )
 
         allowed_values = metadata.get('allowed_values')
-        if allowed_values is not None and value not in allowed_values:
+        if allowed_values is not None and any(
+            item not in allowed_values for item in (value if value_type == 'list' else [value])
+        ):
             raise ChoisesValidateError(
                 parametr_tag=tag,
                 value=value,

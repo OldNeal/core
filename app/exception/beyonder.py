@@ -57,7 +57,7 @@ class SeqBusyException(BeyonderException):
 
 class HaveActivityPointsError(BaseException):
     default_message = 'У вас не хватает очков активности'
-    status_code = 437
+    status_code = 430
 
 class MethodActionFullStudyError(BaseException):
     default_message = 'Требуемое количество очков активности для полного изучения метода действия: {study_points}'
@@ -66,4 +66,4 @@ class MethodActionFullStudyError(BaseException):
 class UpseqError(BaseException):
     default_message = 'Вы уже переварили зелье'
     status_code = 472
-    
+

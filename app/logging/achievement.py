@@ -1,10 +1,7 @@
 import json
 from datetime import UTC, datetime
-from pathlib import Path
-from zipfile import ZipFile
 
 from app.logging.files import LogFiles
-from app.logging.paths import LogPaths
 
 
 MESSAGE_REWARD = 'награда за сообщения'
@@ -17,27 +14,9 @@ REWARD_FIELDS = {
 }
 
 
-def _log_lines(category: str, prefix: str):
-    directory = Path(LogPaths.categories[category])
-    if directory.resolve() != Path(LogPaths.logs).resolve() / directory.relative_to(LogPaths.logs):
-        return
-    for file in LogFiles.get_by_type(category):
-        if file.name.startswith(prefix):
-            with file.open('rb') as stream:
-                yield from stream
-    for file in sorted(directory.glob(f'{prefix}*.log.zip')):
-        if file.is_symlink() or not file.is_file():
-            continue
-        with ZipFile(file) as archive:
-            for member in archive.infolist():
-                if not member.is_dir() and Path(member.filename).suffix == '.log':
-                    with archive.open(member) as stream:
-                        yield from stream
-
-
 def _correct_answers_by_request() -> dict[tuple[int, str], set[int]]:
     answers = {}
-    for line in _log_lines('question', 'question answer_'):
+    for line in LogFiles.iter_lines('question', 'question answer'):
         try:
             record = json.loads(line)['record']
             extra = record['extra']
@@ -54,7 +33,7 @@ def read_historical_rewards(user_id: int, authored_question_ids: set[int]) -> li
     rewards = []
     seen = set()
     correct_answers = None
-    for line in _log_lines('activtiy', 'get activity points_'):
+    for line in LogFiles.iter_lines('activtiy', 'get activity points'):
         try:
             record = json.loads(line)['record']
             if record['level']['name'] != 'GET ACTIVITY POINTS':

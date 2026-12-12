@@ -2,6 +2,7 @@ from redis.asyncio import Redis
 from app.redis.base import redis_client, redis_ping
 from app.redis.user import UserStore
 from app.redis.activity import ActivityStore
+from app.redis.shop import ShopStore
 from app.redis.achievement import AchievementStore
 from app.redis.chat import ChatStore
 from app.redis.question import QuestionStore
@@ -17,6 +18,7 @@ class Store:
         self.user = UserStore(client, **kwargs)
         self.chat = ChatStore(client, **kwargs)
         self.activity = ActivityStore(client, **kwargs)
+        self.shop = ShopStore(client, **kwargs)
         self.achievement = AchievementStore(client, **kwargs)
         self.question = QuestionStore(client, **kwargs)
         self.message = MessageStore(client, **kwargs)

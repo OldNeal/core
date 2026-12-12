@@ -391,7 +391,7 @@ class NewsPaperLogic(BaseLogic):
             count=count,
         )
         if page is None or page == 0:
-            await AchievementLogic(self.dao).record_newspaper_notify(user.id)
+            await AchievementLogic(self.dao.session).record_newspaper_notify(user.id)
         return result
 
     async def redact_rank(self, is_make: bool):

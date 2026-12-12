@@ -103,6 +103,7 @@ class BeyonderLogic(ItemLogic):
         )
 
     async def drink(self, path_name: str | None = None, path_id: int | None = None, seq: int = 9):
+        await self.dao.achievement.lock_history_awards()
         if seq < 9:
             self.check_permission()
         self.check_exist_seq(seq)
@@ -143,6 +144,7 @@ class BeyonderLogic(ItemLogic):
         return answer
   
     async def upseq(self, new_seq_number: int | None = None, path_name: str | None = None):
+        await self.dao.achievement.lock_history_awards()
         user = await self.get_user(self.purpose_user_id, is_raise_not_beyonder=True)
         if user.beyonder.ga_id:
             raise SeqDontExistException('Вы уже ВД, дальше некуда')
@@ -178,6 +180,7 @@ class BeyonderLogic(ItemLogic):
             new_seq = path.sequences.get(new_seq_number)
             user.beyonder.seq = new_seq
             user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
+        user.beyonder.last_upseq = datetime.now()
         user.beyonder.study_points = 0
         await self.dao.flush()
         self.botlog.upseq(old_path.name, old_path.id, old_seq.number, old_seq.id, path.name, path.id, user.beyonder.seq.number, user.beyonder.seq.id)
@@ -448,11 +451,25 @@ class BeyonderLogic(ItemLogic):
             await self.dao.advancement.add_many(entries)
         return AdvancementRestoreResult(restored=len(entries))
 
+    async def restore_all_advancements(self) -> AdvancementRestoreResult:
+        self.check_permission()
+        user_ids = await self.dao.user.unrestored_advancement_ids()
+        restored = 0
+        for user_id in user_ids:
+            logic = BeyonderLogic(self.dao.session, user_id=user_id, purpose_user_id=user_id, is_admin=True)
+            try:
+                result = await logic.restore_advancement()
+            except AdvancementAlreadyRestored:
+                continue
+            restored += result.restored
+        return AdvancementRestoreResult(restored=restored)
+
     async def create_advancement(self, query: CreateAdvancement) -> AdvancementEntry:
+        await self.dao.achievement.lock_history_awards()
         self.check_permission()
         user_id = await self._advancement_user_id()
         old_seq, old_ga = await self._resolve_advancement_sequence(query.old) if query.old else (None, None)
-        new_seq, new_ga = await self._resolve_advancement_sequence(query.new)
+        new_seq, new_ga = await self._resolve_advancement_sequence(query.new) if query.new else (None, None)
         entry = await self._record_advancement(
             user_id, new_seq, operation='manual', old_seq=old_seq, old_ga=old_ga, new_ga=new_ga,
             occurred_at=query.occurred_at, manual=True, note=query.note,
@@ -472,7 +489,7 @@ class BeyonderLogic(ItemLogic):
         manual: bool = False,
         note: str | None = None,
     ) -> AdvancementDB:
-        return await self.dao.advancement.add_dict({
+        entry = await self.dao.advancement.add_dict({
             'user_id': user_id,
             'old_seq': old_seq,
             'old_ga': old_ga,
@@ -484,6 +501,24 @@ class BeyonderLogic(ItemLogic):
             'manual': manual,
             'note': note,
         })
+        if operation in ('add', 'up', 'manual') and new_seq is not None:
+            from app.logic.achievement_history import HistoryAchievementLogic
+
+            achievements = HistoryAchievementLogic(self.dao.session)
+            await achievements.dao.user.lock_inventories(user_id)
+            await achievements.award_personal(
+                user_id, beyonder=True, sequence_four=new_ga is None and new_seq.number == 4,
+            )
+            milestones = []
+            if new_ga is not None:
+                milestones.append((True, new_ga.id))
+                if old_ga is None and old_seq is not None and old_seq.number == 0:
+                    milestones.append((False, old_seq.path_id))
+            elif new_seq.number == 0:
+                milestones.append((False, new_seq.path_id))
+            if milestones:
+                await achievements.award_advancement(user_id, milestones)
+        return entry
 
     async def _advancement_user_id(self) -> int:
         user_id = self.purpose_user_id

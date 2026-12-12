@@ -1,4 +1,6 @@
+from collections.abc import Iterator
 from pathlib import Path
+from zipfile import ZipFile
 
 from fastapi import HTTPException
 
@@ -19,7 +21,7 @@ class LogFiles:
         directory = root / location.relative_to(LogPaths.logs)
         file = directory / name
         if (
-            file.suffix.lower() != '.log'
+            not file.name.lower().endswith(('.log', '.log.zip'))
             or directory.resolve() != directory
             or file.is_symlink()
             or not file.is_file()
@@ -29,10 +31,8 @@ class LogFiles:
 
     @classmethod
     def get_by_mask(cls, mask_type: str) -> list[Path]:
-        return [
-            file for file in cls.get_all()
-            if file.name.split('_', maxsplit=1)[0] == mask_type
-        ]
+        prefixes = (f'{mask_type}_', f'{mask_type}.')
+        return [file for file in cls.get_all() if file.name.startswith(prefixes)]
 
     @classmethod
     def get_by_type(cls, category: str) -> list[Path]:
@@ -49,9 +49,27 @@ class LogFiles:
 
         return sorted(
             file for file in directory.iterdir()
-            if file.suffix.lower() == '.log' and not file.is_symlink() and file.is_file()
+            if file.name.lower().endswith(('.log', '.log.zip'))
+            and not file.is_symlink()
+            and file.is_file()
         )
 
     @classmethod
     def get_all(cls) -> list[Path]:
         return [file for category in LogPaths.categories for file in cls.get_by_type(category)]
+
+    @classmethod
+    def iter_lines(cls, category: str, *stems: str) -> Iterator[bytes]:
+        prefixes = tuple(f'{stem.casefold()}{separator}' for stem in stems for separator in ('_', '.'))
+        for file in cls.get_by_type(category):
+            if not file.name.casefold().startswith(prefixes):
+                continue
+            if file.suffix.lower() == '.zip':
+                with ZipFile(file) as archive:
+                    for member in archive.infolist():
+                        if not member.is_dir() and Path(member.filename).suffix.lower() == '.log':
+                            with archive.open(member) as stream:
+                                yield from stream
+            else:
+                with file.open('rb') as stream:
+                    yield from stream

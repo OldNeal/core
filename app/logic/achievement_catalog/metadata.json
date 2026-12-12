@@ -1,0 +1,732 @@
+{
+  "custom_emodzi_ids": {},
+  "rarities": {
+    "common": 5,
+    "uncommon": 10,
+    "rare": 25,
+    "epic": 50,
+    "legendary": 100,
+    "mythical": 250,
+    "transcendent": 500
+  },
+  "series": [
+    {
+      "metric": "messages",
+      "emodzi": "💬",
+      "name": "Летописец чата",
+      "description": "Отправьте {n} сообщений.",
+      "levels": [
+        {
+          "code": "messages_1",
+          "threshold": 100,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "messages_2",
+          "threshold": 1000,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "messages_3",
+          "threshold": 10000,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "messages_4",
+          "threshold": 50000,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "messages_5",
+          "threshold": 100000,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "answers_overall.total",
+      "emodzi": "❓",
+      "name": "Искатель ответов",
+      "description": "Ответьте на {n} вопросов.",
+      "levels": [
+        {
+          "code": "answers_1",
+          "threshold": 10,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "answers_2",
+          "threshold": 100,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "answers_3",
+          "threshold": 500,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "answers_4",
+          "threshold": 2000,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "answers_5",
+          "threshold": 10000,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "answers_overall.correct",
+      "emodzi": "🧠",
+      "name": "Эрудит",
+      "description": "Дайте {n} правильных ответов.",
+      "levels": [
+        {
+          "code": "correct_answers_1",
+          "threshold": 10,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "correct_answers_2",
+          "threshold": 100,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "correct_answers_3",
+          "threshold": 500,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "correct_answers_4",
+          "threshold": 1000,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "correct_answers_5",
+          "threshold": 5000,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "questions_created",
+      "emodzi": "✍️",
+      "name": "Автор викторины",
+      "description": "Создайте вопросы. Цель: {n}.",
+      "levels": [
+        {
+          "code": "questions_created_1",
+          "threshold": 1,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "questions_created_2",
+          "threshold": 10,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "questions_created_3",
+          "threshold": 50,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "questions_created_4",
+          "threshold": 100,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "questions_created_5",
+          "threshold": 500,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "answers_overall.longest_streak",
+      "emodzi": "🔥",
+      "name": "Безошибочная серия",
+      "description": "Дайте {n} правильных ответов подряд.",
+      "levels": [
+        {
+          "code": "answer_streak_1",
+          "threshold": 5,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "answer_streak_2",
+          "threshold": 10,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "answer_streak_3",
+          "threshold": 25,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "answer_streak_4",
+          "threshold": 50,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "answer_streak_5",
+          "threshold": 100,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "longest_activity_streak",
+      "emodzi": "📅",
+      "name": "Завсегдатай",
+      "description": "Доведите серию активности до {n} дней.",
+      "levels": [
+        {
+          "code": "activity_streak_1",
+          "threshold": 3,
+          "rarity": "common"
+        },
+        {
+          "code": "activity_streak_2",
+          "threshold": 7,
+          "rarity": "uncommon"
+        },
+        {
+          "code": "activity_streak_3",
+          "threshold": 30,
+          "rarity": "rare"
+        },
+        {
+          "code": "activity_streak_4",
+          "threshold": 100,
+          "rarity": "epic"
+        },
+        {
+          "code": "activity_streak_5",
+          "threshold": 365,
+          "rarity": "legendary"
+        }
+      ]
+    },
+    {
+      "metric": "message_points",
+      "emodzi": "📣",
+      "name": "Голос чата",
+      "description": "Заработайте {n} очков активности за сообщения.",
+      "levels": [
+        {
+          "code": "message_points_1",
+          "threshold": 1000,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "message_points_2",
+          "threshold": 10000,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "message_points_3",
+          "threshold": 100000,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "message_points_4",
+          "threshold": 500000,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "message_points_5",
+          "threshold": 1000000,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "coffee",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "answer_points",
+      "emodzi": "📚",
+      "name": "Знаток",
+      "description": "Заработайте {n} очков активности за ответы.",
+      "levels": [
+        {
+          "code": "answer_points_1",
+          "threshold": 1000,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "answer_points_2",
+          "threshold": 10000,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "answer_points_3",
+          "threshold": 50000,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "answer_points_4",
+          "threshold": 100000,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "answer_points_5",
+          "threshold": 500000,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "question_author_points",
+      "emodzi": "🎓",
+      "name": "Наставник",
+      "description": "Заработайте {n} очков активности за ответы на ваши вопросы.",
+      "levels": [
+        {
+          "code": "question_author_points_1",
+          "threshold": 100,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "question_author_points_2",
+          "threshold": 1000,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "question_author_points_3",
+          "threshold": 10000,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "question_author_points_4",
+          "threshold": 50000,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "question_author_points_5",
+          "threshold": 100000,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 10
+          }
+        }
+      ]
+    },
+    {
+      "metric": "newspaper_notifies",
+      "emodzi": "📰",
+      "name": "Вестник",
+      "description": "Доведите счётчик газетных уведомлений до {n}.",
+      "levels": [
+        {
+          "code": "newspaper_notifies_1",
+          "threshold": 10,
+          "rarity": "common"
+        },
+        {
+          "code": "newspaper_notifies_2",
+          "threshold": 50,
+          "rarity": "uncommon"
+        },
+        {
+          "code": "newspaper_notifies_3",
+          "threshold": 100,
+          "rarity": "rare"
+        },
+        {
+          "code": "newspaper_notifies_4",
+          "threshold": 500,
+          "rarity": "epic"
+        },
+        {
+          "code": "newspaper_notifies_5",
+          "threshold": 1000,
+          "rarity": "legendary"
+        }
+      ]
+    },
+    {
+      "metric": "total_points",
+      "name": "Общая активность",
+      "description": "Заработайте {n} очков активности.",
+      "emodzi": "💎",
+      "levels": [
+        {
+          "code": "total_points_1",
+          "threshold": 1000,
+          "rarity": "common"
+        },
+        {
+          "code": "total_points_2",
+          "threshold": 10000,
+          "rarity": "uncommon"
+        },
+        {
+          "code": "total_points_3",
+          "threshold": 100000,
+          "rarity": "rare"
+        },
+        {
+          "code": "total_points_4",
+          "threshold": 500000,
+          "rarity": "epic"
+        },
+        {
+          "code": "total_points_5",
+          "threshold": 1000000,
+          "rarity": "legendary"
+        }
+      ]
+    },
+    {
+      "metric": "longest_newspaper_notify_streak",
+      "name": "Постоянный читатель",
+      "description": "Поддерживайте серию газетных уведомлений {n} дней.",
+      "emodzi": "🗞️",
+      "levels": [
+        {
+          "code": "longest_newspaper_notify_streak_1",
+          "threshold": 3,
+          "rarity": "common"
+        },
+        {
+          "code": "longest_newspaper_notify_streak_2",
+          "threshold": 7,
+          "rarity": "uncommon"
+        },
+        {
+          "code": "longest_newspaper_notify_streak_3",
+          "threshold": 30,
+          "rarity": "rare"
+        },
+        {
+          "code": "longest_newspaper_notify_streak_4",
+          "threshold": 100,
+          "rarity": "epic"
+        },
+        {
+          "code": "longest_newspaper_notify_streak_5",
+          "threshold": 365,
+          "rarity": "legendary"
+        }
+      ]
+    },
+    {
+      "metric": "achievement_points_earned",
+      "name": "Коллекционер достижений",
+      "description": "Заработайте {n} очков достижений.",
+      "emodzi": "🏅",
+      "levels": [
+        {
+          "code": "achievement_points_earned_1",
+          "threshold": 100,
+          "rarity": "common"
+        },
+        {
+          "code": "achievement_points_earned_2",
+          "threshold": 500,
+          "rarity": "uncommon"
+        },
+        {
+          "code": "achievement_points_earned_3",
+          "threshold": 2000,
+          "rarity": "rare"
+        },
+        {
+          "code": "achievement_points_earned_4",
+          "threshold": 5000,
+          "rarity": "epic"
+        },
+        {
+          "code": "achievement_points_earned_5",
+          "threshold": 10000,
+          "rarity": "legendary"
+        }
+      ]
+    },
+    {
+      "metric": "answers_overall.incorrect",
+      "name": "Учимся на ошибках",
+      "description": "Дайте {n} неправильных ответов.",
+      "emodzi": "📝",
+      "levels": [
+        {
+          "code": "incorrect_answers_1",
+          "threshold": 10,
+          "rarity": "common",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 1
+          }
+        },
+        {
+          "code": "incorrect_answers_2",
+          "threshold": 100,
+          "rarity": "uncommon",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 2
+          }
+        },
+        {
+          "code": "incorrect_answers_3",
+          "threshold": 500,
+          "rarity": "rare",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 3
+          }
+        },
+        {
+          "code": "incorrect_answers_4",
+          "threshold": 1000,
+          "rarity": "epic",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 5
+          }
+        },
+        {
+          "code": "incorrect_answers_5",
+          "threshold": 5000,
+          "rarity": "legendary",
+          "resource_reward": {
+            "item_tag": "quiz_ticket",
+            "quantity": 10
+          }
+        }
+      ]
+    }
+  ],
+  "rarity_rewards": {
+    "legendary": [
+      {
+        "item_tag": "chaos_coin",
+        "quantity": 10
+      }
+    ],
+    "mythical": [
+      {
+        "item_tag": "chaos_coin",
+        "quantity": 30
+      }
+    ],
+    "transcendent": [
+      {
+        "item_tag": "chaos_coin",
+        "quantity": 50
+      }
+    ]
+  },
+  "history_achievements": [
+    {
+      "code": "first_zero",
+      "name": "Становление богом",
+      "description": "Впервые достигните нулевой последовательности.",
+      "rarity": "legendary",
+      "emodzi": "👑"
+    },
+    {
+      "code": "first_ga",
+      "name": "Великий Древний",
+      "description": "Впервые станьте Великим Древним.",
+      "rarity": "mythical",
+      "emodzi": "🐙"
+    },
+    {
+      "code": "world_first_zero",
+      "name": "Первый бог",
+      "description": "Первым среди игроков достигните нулевой последовательности.",
+      "rarity": "mythical",
+      "emodzi": "🌟"
+    },
+    {
+      "code": "world_first_ga",
+      "name": "Первый Великий Древний",
+      "description": "Первым среди игроков станьте Великим Древним.",
+      "rarity": "transcendent",
+      "emodzi": "🌌"
+    }
+  ],
+  "personal_advancement_achievements": [
+    {
+      "code": "first_beyonder",
+      "name": "Первый шаг",
+      "description": "Впервые станьте потусторонним.",
+      "rarity": "common",
+      "emodzi": "🔮"
+    },
+    {
+      "code": "first_sequence_four",
+      "name": "Святой",
+      "description": "Впервые достигните четвёртой последовательности.",
+      "rarity": "rare",
+      "emodzi": "✨"
+    }
+  ],
+  "history_templates": {
+    "path": {
+      "base_code": "world_first_zero",
+      "description": "Первым среди игроков достигните нулевой последовательности пути «{name}»."
+    },
+    "ancient": {
+      "base_code": "world_first_ga",
+      "description": "Первым среди игроков станьте Великим Древним «{name}»."
+    }
+  }
+}

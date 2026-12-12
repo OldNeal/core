@@ -4,7 +4,6 @@ from app.validate.api.base import AnswerBaseBody, AnswerBody, BaseAPIValidate, P
 class QustionBase(BaseAPIValidate):
     body: str
     description: str | None = None
-    difficulty: int = Field(default=1, ge=1, le=10)
     tags: list[str] = Field(default_factory=list)
 
 class QuestionCreate(QustionBase):
@@ -24,7 +23,6 @@ class QuestionUpdate(BaseAPIValidate):
     question_id: int
     name: str | None = None
     description: str | None = None
-    difficulty: int | None = Field(default=None, ge=1, le=10)
     tags: list[str] | None = None
     is_hidden: bool | None = None
     answers: list[QuestionAnswerUpdate] | None = None
@@ -76,7 +74,6 @@ class QuestionAnswerStatistics(QuestionAnswer):
 
 class AnswerQuestionStatistics(AnswerBody):
     question_id: int
-    difficulty: int
     tags: list[str] = Field(default_factory=list)
     answers: list[QuestionAnswerStatistics]
     statistics: 'UserQuestionStatistics'

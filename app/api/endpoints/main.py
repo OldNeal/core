@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from typing import Annotated, Literal
 from app.validate.api.base import (
-    AnswerBaseInfo, AnswerChatBody, AnswerDiscordServerBody, AnswerUserBody,
+    AnswerChatBody, AnswerDiscordServerBody, AnswerUserBody,
     AnswerUsersBody, QueryDiscordServerUpdate, QueryUserUpdate,
 )
+from app.validate.api.achievement import AnswerProfileInfo
 from app.api.endpoints.beyonder import beyonder_router
 from app.api.endpoints.wiki import wiki_router
 from app.api.endpoints.stats import stats_router
@@ -14,6 +15,7 @@ from app.api.endpoints.organ import organ_router
 from app.api.endpoints.newspaper import news_paper_router
 from app.api.endpoints.player import player_router
 from app.api.endpoints.item import item_router
+from app.api.endpoints.shop import shop_router
 from app.api.endpoints.logs import logs_router
 from app.api.endpoints.promocode import promocode_router
 from app.service.main import MainService
@@ -151,7 +153,7 @@ async def user_settings_redact(user_id: UserId, query: QueryUserSetting, session
 async def user_settings_default(user_id: UserId, query: QueryUserSettingDefault, session=Depends(get_session())):
     return await MainService(session, user_id).settings_default(query.to_default)
 
-@main_router.get('/info', response_model=AnswerBaseInfo)
+@main_router.get('/info', response_model=AnswerProfileInfo)
 async def get_info(
                    user_id: UserId,
                    session = Depends(get_session())
@@ -305,6 +307,7 @@ base_router.include_router(beyonder_router)
 base_router.include_router(organ_router)
 base_router.include_router(player_router)
 base_router.include_router(item_router)
+base_router.include_router(shop_router)
 base_router.include_router(promocode_router)
 base_router.include_router(news_paper_router)
 base_router.include_router(wiki_router)

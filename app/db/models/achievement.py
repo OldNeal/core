@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import BigInteger, ForeignKey, JSON, UniqueConstraint, false
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, JSON, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -38,3 +38,23 @@ class UserActivityDayDB(Base):
 
     user_id: Mapped[int] = mapped_column(ForeignKey('UserDB.id', ondelete='CASCADE'))
     day: Mapped[date]
+
+
+class UserAchievementDB(Base):
+    __table_args__ = (
+        UniqueConstraint('user_id', 'achievement_code'),
+        UniqueConstraint('user_id', 'showcase_position'),
+        CheckConstraint('showcase_position BETWEEN 1 AND 3', name='ck_achievement_showcase_position'),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey('UserDB.id', ondelete='CASCADE'))
+    achievement_code: Mapped[str] = mapped_column(String(64))
+    points: Mapped[int]
+    # created_at is the date the achievement was awarded.
+    showcase_position: Mapped[int | None]
+
+
+class AchievementWalletDB(Base):
+    user_id: Mapped[int] = mapped_column(ForeignKey('UserDB.id', ondelete='CASCADE'), unique=True)
+    total_earned: Mapped[int] = mapped_column(BigInteger, default=0, server_default='0')
+    total_spent: Mapped[int] = mapped_column(BigInteger, default=0, server_default='0')

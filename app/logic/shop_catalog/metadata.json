@@ -1,0 +1,37 @@
+{
+  "offers": {
+    "daily_apple": {
+      "item": "apple",
+      "prices": {
+        "free": {}
+      },
+      "periods": {
+        "day": {"quantity": 1}
+      }
+    },
+    "apple": {
+      "item": "apple",
+      "prices": {
+        "achievement_point": {"achievement_point": 5}
+      }
+    },
+    "coffee": {
+      "item": "coffee",
+      "prices": {
+        "achievement_point": {"achievement_point": 10}
+      }
+    },
+    "quiz_ticket": {
+      "item": "quiz_ticket",
+      "prices": {
+        "achievement_point": {"achievement_point": 10}
+      }
+    },
+    "letter": {
+      "item": "letter",
+      "prices": {
+        "activity_point": {"activity_point": 100}
+      }
+    }
+  }
+}

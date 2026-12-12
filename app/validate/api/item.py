@@ -1,15 +1,14 @@
 from typing import Annotated
 
 from pydantic import Field, JsonValue, StringConstraints
+
+from app.constants import MAX_STACK_QUANTITY
 from app.validate.api.base import (
     AnswerBaseBody,
     AnswerBody,
     BaseAPIValidate,
     Page,
 )
-
-
-MAX_STACK_QUANTITY = 2_147_483_647
 
 
 class QueryItemChange(BaseAPIValidate):

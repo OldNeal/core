@@ -103,17 +103,14 @@ async def question_random(
     user_id: UserId,
     correct_count: int = Query(1, ge=1),
     incorrect_count: int = Query(3, ge=3),
-    difficulty: int | None = Query(None, ge=1, le=10),
-    min_difficulty: int | None = Query(None, ge=1, le=10),
-    max_difficulty: int | None = Query(None, ge=1, le=10),
     tag: str | None = Query(None, include_in_schema=False),
     include: list[str] | None = Query(
         None,
-        description='Все фрагменты должны встречаться в тегах, тексте вопроса или описании без учёта регистра.',
+        description='Все фрагменты должны встречаться в тегах без учёта регистра.',
     ),
     exclude: list[str] | None = Query(
         None,
-        description='Любое совпадение в тегах, тексте вопроса или описании исключает вопрос без учёта регистра.',
+        description='Любое совпадение в тегах исключает вопрос без учёта регистра.',
     ),
     session=Depends(get_session()),
 ):
@@ -123,9 +120,6 @@ async def question_random(
     ).random_question(
         correct_count,
         incorrect_count,
-        difficulty,
-        min_difficulty,
-        max_difficulty,
         tag,
         include=include,
         exclude=exclude,

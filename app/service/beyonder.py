@@ -46,5 +46,8 @@ class BeyonderService(BaseService):
     async def restore_advancement(self):
         return await self.logic.restore_advancement()
 
+    async def restore_all_advancements(self):
+        return await self.logic.restore_all_advancements()
+
     async def create_advancement(self, query: CreateAdvancement):
         return await self.logic.create_advancement(query)

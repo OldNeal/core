@@ -38,7 +38,7 @@ from app.exception.question import (
 MAX_DAILY_QUESTION_ANSWERS = 20
 QUESTION_AUTHOR_REWARD_PERCENT = 10
 QUESTION_AUTHOR_PAYOUT_THRESHOLD = 100
-QUESTION_MODERATOR_REWARD_PER_DIFFICULTY_LEVEL = 10
+QUESTION_MODERATOR_REWARD = 10
 QUESTION_MODERATOR_PAYOUT_THRESHOLD = 500
 
 class QuestionLogic(ActivityLogic):
@@ -88,7 +88,6 @@ class QuestionLogic(ActivityLogic):
             question_id=question.id,
             body=question.body,
             description=question.description,
-            difficulty=question.difficulty,
             tags=question.tags or [],
             answers=[
                 QuestionAnswer(
@@ -107,7 +106,6 @@ class QuestionLogic(ActivityLogic):
                 body=question.body,
                 description=question.description,
                 total_answers=len(question.answers),
-                difficulty=question.difficulty,
                 tags=question.tags or [],
             )
             for question in questions
@@ -124,7 +122,6 @@ class QuestionLogic(ActivityLogic):
         question = QuestionDB(
             body=data.question.body,
             description=data.question.description,
-            difficulty=data.question.difficulty,
             tags=data.question.tags,
             achievement_tracked=True,
         )
@@ -140,8 +137,8 @@ class QuestionLogic(ActivityLogic):
         ])
         await self.dao.flush()
         if moderator_id is not None:
-            await self.reward_question_moderator(moderator_id, question.difficulty)
-        await AchievementLogic(self.dao).record_question_created(user.id)
+            await self.reward_question_moderator(moderator_id)
+        await AchievementLogic(self.dao.session).record_question_created(user.id)
         self.botlog.question_create(question.id, user.id)
         return AnswerQuestion(
             user=self.return_query_body(user),
@@ -166,8 +163,6 @@ class QuestionLogic(ActivityLogic):
             question.body = update.name
         if 'description' in fields:
             question.description = update.description
-        if update.difficulty is not None:
-            question.difficulty = update.difficulty
         if update.tags is not None:
             question.tags = update.tags
         if update.is_hidden is not None:
@@ -221,11 +216,11 @@ class QuestionLogic(ActivityLogic):
             reason=QUESTION_AUTHOR_REWARD,
         )
 
-    async def reward_question_moderator(self, moderator_id: int, difficulty: int):
+    async def reward_question_moderator(self, moderator_id: int):
         await self.accrue_question_reward(
             user_id=moderator_id,
             key=self.store.question.hashs.MODERATOR_REWARD.format(user_id=moderator_id),
-            contribution=QUESTION_MODERATOR_REWARD_PER_DIFFICULTY_LEVEL * difficulty * 100,
+            contribution=QUESTION_MODERATOR_REWARD * 100,
             threshold=QUESTION_MODERATOR_PAYOUT_THRESHOLD,
             reason='награда за одобрение вопросов',
         )
@@ -242,7 +237,7 @@ class QuestionLogic(ActivityLogic):
             points, total = await self.change_activity_points(user, payout // 100, reason, notify=False)
             tracked = reason == QUESTION_AUTHOR_REWARD
             if tracked:
-                await AchievementLogic(self.dao).record_reward(user.id, reason, points)
+                await AchievementLogic(self.dao.session).record_reward(user.id, reason, points)
             await self.dao.flush()
             session_info.setdefault('after_commit', []).append(partial(
                 self.store.message.save_activity_point_notification,
@@ -263,7 +258,7 @@ class QuestionLogic(ActivityLogic):
         answer = question.answer_ids.get(answer_id)
         if answer is None:
             raise AnswerDontFindException()
-        achievements = AchievementLogic(self.dao)
+        achievements = AchievementLogic(self.dao.session)
         author_user_id = None
         if answer.is_correct and self.user_id is not None:
             author_player = await question.author.awaitable_attrs.player
@@ -288,7 +283,7 @@ class QuestionLogic(ActivityLogic):
         await self.dao.flush()
         await achievements.record_answer(user.id, question.difficulty, answer.is_correct)
         if answer.is_correct:
-            activity_points, _ = await self.get_activity_points_question(question.difficulty)
+            activity_points, _ = await self.get_activity_points_question()
             if author_user_id is not None and author_user_id != user.id:
                 await self.reward_question_author(author_user_id, activity_points)
         else:
@@ -316,7 +311,7 @@ class QuestionLogic(ActivityLogic):
         if answer is None:
             raise AnswerDontFindException()
 
-        achievements = AchievementLogic(self.dao)
+        achievements = AchievementLogic(self.dao.session)
         if self.user_id is not None:
             await achievements.lock_user(self.user_id)
         user = await self.check_erudite(self.user_id)
@@ -363,9 +358,6 @@ class QuestionLogic(ActivityLogic):
         self,
         correct_count: int = 1,
         incorrect_count: int = 3,
-        difficulty: int | None = None,
-        min_difficulty: int | None = None,
-        max_difficulty: int | None = None,
         tag: str | None = None,
         *,
         include: list[str] | None = None,
@@ -383,9 +375,6 @@ class QuestionLogic(ActivityLogic):
             erudite_id,
             answered_after,
             incorrect_answered_after,
-            difficulty,
-            min_difficulty,
-            max_difficulty,
             tag,
             include=include,
             exclude=exclude,
@@ -446,7 +435,6 @@ class QuestionLogic(ActivityLogic):
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),
             question_id=question_id,
-            difficulty=question.difficulty,
             tags=question.tags or [],
             answers=[
                 QuestionAnswerStatistics(

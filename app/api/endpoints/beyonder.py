@@ -161,6 +161,15 @@ async def advancement_restore(
     return await BeyonderService(session, user_id).restore_advancement()
 
 
+@beyonder_router.post('/history/restore-all', response_model=AdvancementRestoreResult)
+async def advancement_restore_all(
+    user_id: UserId,
+    is_admin: IsAdmin = False,
+    session=Depends(get_session(), scope='function'),
+) -> AdvancementRestoreResult:
+    return await BeyonderService(session, user_id, is_admin=is_admin).restore_all_advancements()
+
+
 @beyonder_router.post(
     '/history/{purpose_user_id}',
     response_model=AdvancementEntry,

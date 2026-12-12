@@ -1,12 +1,14 @@
 from typing import Any, Literal
 
+from pydantic import Field
+
 from app.setting_metadata import SETTING_METADATA
 from app.validate.logic.base import BaseLogicValidate
 
 
 SettingGroupTag = Literal[tuple(SETTING_METADATA['groups'])]
 SettingDependencyOperator = Literal['equals', 'not_equals', 'in', 'not_in']
-SettingValueType = Literal['str', 'str-int']
+SettingValueType = Literal['str', 'str-int', 'list']
 
 
 class SettingDependency(BaseLogicValidate):
@@ -37,6 +39,10 @@ class SettingParametrMetadata(BaseLogicValidate):
     group: SettingGroupTag # pyright: ignore[reportInvalidTypeForm]
     type: str
     value_type: SettingValueType | None = None
+    min_items: int | None = Field(default=None, ge=0)
+    max_items: int | None = Field(default=None, ge=0)
+    item_type: Literal['str', 'int', 'float', 'bool'] | None = None
+    unique_items: bool = False
     emodzi: str | None = None
     custom_emodzi_id: str | None = None
     description: str | None = None

@@ -114,3 +114,8 @@ class AccountLinkRecipientRequiredError(BaseException):
 class AccountLinkWrongPlatformError(BaseException):
     default_message = 'Подтвердите заявку с указанной платформы.'
     status_code = 498
+
+
+class AccountLinkAchievementDataError(BaseException):
+    default_message = 'На удаляемом аккаунте есть достижения или кошелёк. Перенос этих данных пока недоступен.'
+    status_code = 499

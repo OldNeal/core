@@ -1,11 +1,51 @@
 import loguru, sys, inspect
-from functools import wraps
+from functools import partial, wraps
 from datetime import time
+from pathlib import Path
+import time as clock
 from typing import Literal
-from app.logging.paths import LogPaths, PurePath
+from app.logging.paths import LogPaths
 
-def log_filter(no: int):
-    return lambda r: r['level'].no == no
+LOG_ROTATION_BYTES = 10_000_000
+CUSTOM_LOG_RETENTION_DAYS = 30
+
+
+def rotate_by_size(message, file) -> bool:
+    # Loguru's built-in size check measures the incoming message in characters.
+    file.seek(0, 2)
+    size = file.tell()
+    return size > 0 and size + len(message.encode('utf-8')) > LOG_ROTATION_BYTES
+
+
+def retain_logs(directory: Path, stem: str, days: int, archives: list[str]) -> None:
+    cutoff = clock.time() - days * 86_400
+    date = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+    legacy_name = f'{stem}_{date}'
+    legacy_patterns = (
+        f'{legacy_name}.log',
+        f'{legacy_name}.*.log',
+        f'{legacy_name}.log.zip',
+        f'{legacy_name}.*.log.zip',
+    )
+    candidates = {Path(archive) for archive in archives}
+    for pattern in legacy_patterns:
+        candidates.update(directory.glob(pattern))
+
+    for path in candidates:
+        try:
+            if not path.is_symlink() and path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink(missing_ok=True)
+        except FileNotFoundError:
+            continue
+
+
+def at_least(minimum: int):
+    return lambda record: record['level'].no >= minimum
+
+
+def only_levels(*names: str):
+    return lambda record: record['level'].name in names
+
 
 class BotLog:
     def __init__(self, terminal_level: Literal['trace', 'debug', 'info', 'success', 'warning', 'error', 'critical'] = 'debug'):
@@ -18,176 +58,69 @@ class BotLog:
         self.create_handlers()
 
     def handlers(self):
-        return [
+        debug_level = self.logger.level('DEBUG').no
+        terminal_level = self.logger.level(self.terminal_level).no
+        handlers = [
             {
-            'sink':sys.stderr,
-            'level':self.levels[0].no,
-            'format':self.log_format,
-            'enqueue':True,
-            }
-        ] + [
-            {
-            "sink": LogPaths.base / PurePath(f'{self.levels[0].name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'rotation':"10 MB",      # новый файл каждые 10 МБ
-            'retention':"30 days",    # хранить логи 7 дней
-            'compression':"zip",
-            'filter':log_filter(self.levels[0].no),
-            'level':self.levels[0].name, 
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True
-            }, 
-            {
-            "sink": LogPaths.base / PurePath('core_{time:YYYY-MM-DD}.log'),
-            'rotation':"10 MB",      # новый файл каждые 10 МБ
-            'retention':"30 days",    # хранить логи 7 дней
-            'compression':"zip",
-            'level':'DEBUG', 
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True
-            }, 
-            {
-            "sink": LogPaths.base / PurePath('warning_{time:YYYY-MM-DD}.log'),
-            'rotation':"10 MB",      # новый файл каждые 10 МБ
-            'retention':"90 days",    # хранить логи 7 дней
-            'compression':"zip",
-            'level':'WARNING', 
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True
-            }, 
-            {
-            "sink": LogPaths.base / PurePath('error_{time:YYYY-MM-DD}.log'),
-            'level':'ERROR', 
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True
-            }, 
-            {
-                'sink': LogPaths.chat / PurePath(self.chat_create_level.name.lower() + '_{time:YYYY-MM-DD}.log'),
-                'filter': log_filter(self.chat_create_level.no),
-                'level': self.chat_create_level.name,
-                'enqueue': True,
+                'sink': sys.stderr,
+                'level': self.terminal_level,
+                'filter': at_least(terminal_level),
                 'format': self.log_format,
-                'catch': True,
-                'serialize': True,
-                'rotation': '10 MB',
-                'retention': '180 days',
-                'compression': 'zip',
+                'enqueue': True,
             },
-        ] + [
-            {
-            "sink": LogPaths.beyonder / PurePath(f'{beyonder_logs.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'filter':log_filter(beyonder_logs.no),
-            'level':f'{beyonder_logs.name}', 
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True,
-            'rotation':"10 MB",      # новый файл каждые 10 МБ
-            'retention':"180 days",    # хранить логи 7 дней
-            'compression':"zip",
-            } for beyonder_logs in self.beyonder_handlers
-        ] + [
-            {
-            "sink": LogPaths.organ / PurePath(f'{organ_logs.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'filter':log_filter(organ_logs.no),
-            'level':f'{organ_logs.name}', 
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True,
-            'rotation':"10 MB",      # новый файл каждые 10 МБ
-            'retention':"180 days",    # хранить логи 7 дней
-            'compression':"zip",
-            } for organ_logs in self.organ_handlers
-        ] + [
-            {
-            "sink": LogPaths.newspaper / PurePath(f'{newspaper_logs.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'filter':log_filter(newspaper_logs.no),
-            'level':f'{newspaper_logs.name}',
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True,
-            'rotation':"10 MB",
-            'retention':"180 days",
-            'compression':"zip",
-            } for newspaper_logs in self.newspaper_handlers
-        ] + [
-            {
-            "sink": LogPaths.user / PurePath(f'{user_logs.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'filter':log_filter(user_logs.no),
-            'level':f'{user_logs.name}',
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True,
-            'rotation':"10 MB",
-            'retention':"180 days",
-            'compression':"zip",
-            } for user_logs in self.user_handlers
-        ] + [
-            {
-            "sink": LogPaths.question / PurePath(f'{question_logs.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'filter':log_filter(question_logs.no),
-            'level':f'{question_logs.name}',
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True,
-            'rotation':"10 MB",
-            'retention':"180 days",
-            'compression':"zip",
-            } for question_logs in self.question_handlers
-        ] + [
-            {
-            "sink": LogPaths.activtiy / PurePath(f'{activtiy_logs.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'filter':log_filter(activtiy_logs.no),
-            'level':f'{activtiy_logs.name}',
-            'enqueue':True,
-            'format':self.log_format,
-            'catch':True,
-            'serialize':True,
-            'rotation':"10 MB",
-            'retention':"180 days",
-            'compression':"zip",
-            } for activtiy_logs in self.activtiy_handlers
-        ] + [
-            {
-            'sink': LogPaths.promocode / PurePath(f'{level.name.lower()}' + '_{time:YYYY-MM-DD}.log'),
-            'filter': log_filter(level.no),
-            'level': level.name,
-            'enqueue': True,
+        ]
+        handlers.extend(
+            self.file_handler(LogPaths.base, name, level, level_filter, days)
+            for name, level, level_filter, days in (
+                ('core', 'DEBUG', at_least(debug_level), 7),
+                ('query', 'QUERY', only_levels('QUERY'), CUSTOM_LOG_RETENTION_DAYS),
+                ('warning', 'WARNING', only_levels('WARNING'), 30),
+                ('error', 'ERROR', only_levels('ERROR', 'CRITICAL'), 30),
+                ('trace', 'TRACE', only_levels('TRACE'), 3),
+            )
+        )
+        for directory, levels in (
+            (LogPaths.chat, [self.chat_create_level]),
+            (LogPaths.beyonder, self.beyonder_handlers),
+            (LogPaths.organ, self.organ_handlers),
+            (LogPaths.newspaper, self.newspaper_handlers),
+            (LogPaths.user, self.user_handlers),
+            (LogPaths.question, self.question_handlers),
+            (LogPaths.activtiy, self.activtiy_handlers),
+            (LogPaths.promocode, self.promocode_handlers),
+            (LogPaths.item, self.item_handlers),
+            (LogPaths.achievement, self.achievement_handlers),
+        ):
+            for level in levels:
+                name = level.name.lower()
+                if directory in (LogPaths.item, LogPaths.achievement):
+                    name = name.replace(' ', '-')
+                handlers.append(
+                    self.file_handler(
+                        directory, name, level.name, only_levels(level.name), CUSTOM_LOG_RETENTION_DAYS
+                    )
+                )
+        return handlers
+
+    def file_handler(self, directory, name, level, level_filter, retention_days):
+        directory = Path(directory).resolve()
+        # Loguru interprets braces in sink paths as format fields.
+        sink = str(directory / f'{name}.log').replace('{', '{{').replace('}', '}}')
+        return {
+            'sink': sink,
+            'level': level,
+            'filter': level_filter,
             'format': self.log_format,
+            'enqueue': True,
             'catch': True,
             'serialize': True,
-            'rotation': '10 MB',
-            'retention': '180 days',
+            'encoding': 'utf-8',
+            'newline': '\n',
+            'rotation': rotate_by_size,
+            'retention': partial(retain_logs, directory, name, retention_days),
             'compression': 'zip',
-            } for level in self.promocode_handlers
-        ] + [
-            {
-                'sink': LogPaths.item / PurePath(
-                    level.name.lower().replace(' ', '-') + '_{time:YYYY-MM-DD}.log'
-                ),
-                'filter': log_filter(level.no),
-                'level': level.name,
-                'enqueue': True,
-                'format': self.log_format,
-                'catch': True,
-                'serialize': True,
-                'rotation': '10 MB',
-                'retention': '180 days',
-                'compression': 'zip',
-            } for level in self.item_handlers
-        ]
-    
+        }
+
     def create_handlers(self):
         self.logger.remove()
         id_handlers = []
@@ -199,7 +132,7 @@ class BotLog:
 
     def create_levels(self):
         self.base_handlers = self.create_levels_base()
-        self.beyonder_handlers = self.create_levels_bndr() 
+        self.beyonder_handlers = self.create_levels_bndr()
         self.organ_handlers = self.create_levels_organ()
         self.newspaper_handlers = self.create_levels_newspaper()
         self.user_handlers = self.create_levels_user()
@@ -208,6 +141,7 @@ class BotLog:
         self.activtiy_handlers = self.create_levels_activity()
         self.promocode_handlers = self.create_levels_promocode()
         self.item_handlers = self.create_levels_item()
+        self.achievement_handlers = self.create_levels_achievement()
         return (
             self.base_handlers
             + self.beyonder_handlers
@@ -219,6 +153,7 @@ class BotLog:
             + self.activtiy_handlers
             + self.promocode_handlers
             + self.item_handlers
+            + self.achievement_handlers
         )
 
     def create_levels_base(self):
@@ -283,6 +218,15 @@ class BotLog:
             self.logger.level('ITEM GIVE', no=26, color='<green>', icon='➕'),
             self.logger.level('ITEM TRANSFER', no=27, color='<green>', icon='🎁'),
             self.logger.level('ITEM TAKE', no=28, color='<green>', icon='➖'),
+            self.logger.level('SHOP BUY', no=29, color='<green>', icon='🛒'),
+        ]
+
+    def create_levels_achievement(self):
+        return [
+            self.logger.level('ACHIEVEMENT AWARD', no=81, color='<yellow>', icon='🏅'),
+            self.logger.level('ACHIEVEMENT SPEND', no=82, color='<yellow>', icon='🪙'),
+            self.logger.level('ACHIEVEMENT SHOWCASE', no=83, color='<yellow>', icon='🏆'),
+            self.logger.level('ACHIEVEMENT RESTORE', no=84, color='<yellow>', icon='♻️'),
         ]
 
     def create_levels_activity(self):
@@ -292,12 +236,12 @@ class BotLog:
             self.logger.level("ACTIVITY POINTS DEDUCT", no=54, color="<green>", icon="➖"),
             self.logger.level("ACTIVITY POINTS RESET", no=55, color="<green>", icon="♻️"),
         ]
- 
+
     def decor(self, timer: bool = False, arg: bool = False, logger_kwargs: dict = {}):
         def decorator(func):
             is_async = inspect.iscoroutinefunction(func)
             logger = self.logger.bind(**logger_kwargs, module=func.__module__)
-            
+
             if is_async:
                 @wraps(func)
                 async def async_wrapped(*args, **kwargs):
@@ -403,6 +347,27 @@ class BotLog:
             reason=reason,
         )
 
+    async def shop_buy(self, user_id: int, offer: str, item_id: int, quantity: int, price: str, paid: dict):
+        self.logger.log(
+            'SHOP BUY', 'Куплен товар', user_id=user_id, offer=offer,
+            item_id=item_id, quantity=quantity, price=price, paid=paid,
+        )
+
+    async def achievement_award(self, user_id: int, achievement_code: str, points: int):
+        self.logger.log(
+            'ACHIEVEMENT AWARD', 'Получено достижение',
+            user_id=user_id, achievement_code=achievement_code, points=points,
+        )
+
+    async def achievement_spend(self, user_id: int, points: int):
+        self.logger.log('ACHIEVEMENT SPEND', 'Списаны очки достижений', user_id=user_id, points=points)
+
+    async def achievement_showcase(self, user_id: int, codes: tuple[str, ...]):
+        self.logger.log('ACHIEVEMENT SHOWCASE', 'Обновлена витрина достижений', user_id=user_id, codes=codes)
+
+    async def achievement_restore(self, user_id: int):
+        self.logger.log('ACHIEVEMENT RESTORE', 'Восстановлены исторические метрики', user_id=user_id)
+
     def promocode_create(self, promo_code_id: int, code: str, user_id: int, **kwargs):
         self.logger.log(
             'PROMOCODE CREATE', 'Создан промокод',
@@ -440,7 +405,7 @@ class BotLog:
             'Ответили на вопрос',
             **kwargs | {'question_id': question_id, 'answer_id':answer_id, 'is_correct':is_correct},
         )
-        
+
     def start(self, **kwargs):
         self.logger.log('CORE START', f'Core запущен', **kwargs)
 
@@ -449,96 +414,96 @@ class BotLog:
 
     def drink(self, path_name: str, path_id: int, seq: int, seq_id: int, **kwargs):
         self.logger.log(
-            'DRINK', f'Стал потустороним пути {path_name}, выпив зелье {seq} последовательности', 
+            'DRINK', f'Стал потустороним пути {path_name}, выпив зелье {seq} последовательности',
             **kwargs | {'path_name':path_name, 'path_id':path_id, 'seq':seq, 'seq_id': seq_id})
 
-    def upseq(self, 
-              old_path_name: str, old_path_id: int, old_seq: int, old_seq_id: int, 
+    def upseq(self,
+              old_path_name: str, old_path_id: int, old_seq: int, old_seq_id: int,
               new_path_name: str, new_path_id: int, new_seq: int, new_seq_id: int,
               **kwargs
               ):
         self.logger.log(
-            'UPSEQ', f'Повысил последовательность с {old_seq} на {new_seq}{f', поменяв путь {old_path_name} на {new_path_name}' if old_path_id != new_path_id else ''}', 
+            'UPSEQ', f'Повысил последовательность с {old_seq} на {new_seq}{f', поменяв путь {old_path_name} на {new_path_name}' if old_path_id != new_path_id else ''}',
             **kwargs | {
-                'old_path_name':old_path_name, 'old_path_id':old_path_id, 'old_seq':old_seq, 'old_seq_id': old_seq_id, 
+                'old_path_name':old_path_name, 'old_path_id':old_path_id, 'old_seq':old_seq, 'old_seq_id': old_seq_id,
                 'new_path_name':new_path_name, 'new_path_id':new_path_id, 'new_seq':new_seq, 'new_seq_id': new_seq_id
                 })
 
-    def downseq(self, 
-              old_path_name: str, old_path_id: int, old_seq: int, old_seq_id: int, 
+    def downseq(self,
+              old_path_name: str, old_path_id: int, old_seq: int, old_seq_id: int,
               new_path_name: str, new_path_id: int, new_seq: int, new_seq_id: int | None,
               **kwargs
               ):
         self.logger.log(
-            'DOWNSEQ', f'Понизили последовательность с {old_seq} на {new_seq}{f', поменяв путь {old_path_name} на {new_path_name}' if old_path_id != new_path_id else ''}', 
+            'DOWNSEQ', f'Понизили последовательность с {old_seq} на {new_seq}{f', поменяв путь {old_path_name} на {new_path_name}' if old_path_id != new_path_id else ''}',
             **kwargs | {
-                'old_path_name':old_path_name, 'old_path_id':old_path_id, 'old_seq':old_seq, 'old_seq_id': old_seq_id, 
+                'old_path_name':old_path_name, 'old_path_id':old_path_id, 'old_seq':old_seq, 'old_seq_id': old_seq_id,
                 'new_path_name':new_path_name, 'new_path_id':new_path_id, 'new_seq':new_seq, 'new_seq_id': new_seq_id
                 })
 
     def kill(self, old_path_name: str, old_path_id: int, old_seq: int, old_seq_id: int, **kwargs):
         self.logger.log(
-            'KILL', f'Потерял контроль', 
+            'KILL', f'Потерял контроль',
             **kwargs | {'old_path_name':old_path_name, 'old_path_id':old_path_id, 'old_seq':old_seq, 'old_seq_id': old_seq_id,})
 
     def time(self, old_time: str, new_time: str, **kwargs):
         self.logger.log(
-            'DRINK', f'Изменено время продвижения: {old_time} >>> {new_time}', 
+            'DRINK', f'Изменено время продвижения: {old_time} >>> {new_time}',
             **kwargs | {'old_time':old_time, 'new_time': new_time})
 
     def study_method_action(self, precent_study: float, activity_points: int, all_activity_points: int, activity_points_emodzi: str, **kwargs):
         self.logger.log(
-            'STUDY METHOD ACTION', f'Изучил метод действия на {precent_study:.2f}% потратив {activity_points} {activity_points_emodzi}', 
+            'STUDY METHOD ACTION', f'Изучил метод действия на {precent_study:.2f}% потратив {activity_points} {activity_points_emodzi}',
             **kwargs | {'precent_study':precent_study, 'activity_points':activity_points, 'all_activity_points':all_activity_points})
 
 
     def organ_create(self, organ_name: str, organ_id: int, **kwargs):
         self.logger.log(
-            'ORGAN CREATE', f'Создал организацию {organ_name}', 
+            'ORGAN CREATE', f'Создал организацию {organ_name}',
             **kwargs | {'organ_name':organ_name, 'organ_id': organ_id})
 
     def organ_login(self, organ_name: str, organ_id: int, **kwargs):
         self.logger.log(
-            'ORGAN LOGIN', f'Вошёл в организацию {organ_name}', 
+            'ORGAN LOGIN', f'Вошёл в организацию {organ_name}',
             **kwargs | {'organ_name':organ_name, 'organ_id': organ_id})
 
     def organ_rank(self, organ_name: str, organ_id: int, old_rank: int, new_rank: int, **kwargs):
         self.logger.log(
-            'ORGAN RANK', f'Изменил ранг: {old_rank} >>> {new_rank}', 
+            'ORGAN RANK', f'Изменил ранг: {old_rank} >>> {new_rank}',
             **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_rank':old_rank, 'new_rank': new_rank})
 
     def organ_kick(self, organ_name: str, organ_id: int, old_rank: int, **kwargs):
         self.logger.log(
-            'ORGAN KICK', f'Выгнали из организации', 
+            'ORGAN KICK', f'Выгнали из организации',
             **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_rank':old_rank})
 
     def organ_exit(self, organ_name: str, organ_id: int, old_rank: int, **kwargs):
         self.logger.log(
-            'ORGAN EXIT', f'Вышел из организации', 
+            'ORGAN EXIT', f'Вышел из организации',
             **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_rank':old_rank})
 
     def organ_titul(self, organ_name: str, organ_id: int, old_titul: str | None = None, new_titul: str | None = None, **kwargs):
         if new_titul and old_titul:
             self.logger.log(
-                'ORGAN TITUL', f'Изменили титул: "{old_titul}" >>> "{new_titul}"', 
+                'ORGAN TITUL', f'Изменили титул: "{old_titul}" >>> "{new_titul}"',
                 **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_titul':old_titul, 'new_titul':new_titul})
         elif old_titul:
             self.logger.log(
-                'ORGAN TITUL', f'Титул отнят', 
+                'ORGAN TITUL', f'Титул отнят',
                 **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_titul':old_titul, 'new_titul':new_titul})
         elif new_titul:
             self.logger.log(
-                'ORGAN TITUL', f'Дан титул "{new_titul}"', 
+                'ORGAN TITUL', f'Дан титул "{new_titul}"',
                 **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_titul':old_titul, 'new_titul':new_titul})
 
     def organ_setting(self, organ_name: str, organ_id: int, old_setting: dict, new_setting: dict, **kwargs):
         self.logger.log(
-            'ORGAN SETTING', f'Изменили настройки', 
+            'ORGAN SETTING', f'Изменили настройки',
             **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_setting':old_setting, 'new_setting':new_setting})
-                
+
     def organ_setting_default(self, organ_name: str, organ_id: int, old_setting: dict, **kwargs):
         self.logger.log(
-            'ORGAN SETTING', f'Сбросили настройки', 
+            'ORGAN SETTING', f'Сбросили настройки',
             **kwargs | {'organ_name':organ_name, 'organ_id': organ_id, 'old_setting':old_setting})
 
     def newspaper_create(self, newspaper_name: str, newspaper_id: int, **kwargs):
@@ -592,7 +557,7 @@ class BotLog:
         self.logger.log(
             'NEWSPAPER SETTING', f'Сбросил настройки газеты',
             **kwargs | {'newspaper_name':newspaper_name, 'newspaper_id':newspaper_id, 'old_setting':old_setting})
-        
+
 botlog = BotLog()
 log = botlog.logger
 

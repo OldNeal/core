@@ -8,6 +8,7 @@ from redis.exceptions import LockError
 from app.db.models.main import DsUserDB
 from app.exception.account_link import (
     AccountLinkAccountBannedError,
+    AccountLinkAchievementDataError,
     AccountLinkAccountNotFoundError,
     AccountLinkAccountsChangedError,
     AccountLinkAlreadyLinkedError,
@@ -64,6 +65,8 @@ class AccountLinkLogic(BaseLogic):
             raise AccountLinkRecipientNotFoundError()
         telegram, discord_owner = (initiator, recipient) if platform == 'telegram' else (recipient, initiator)
         self.check_accounts(initiator, recipient, platform)
+        if await self.dao.achievement.has_achievement_data(recipient.id):
+            raise AccountLinkAchievementDataError()
 
         requests = self.store.account_link
         if not await requests.allow_delivery(initiator.id, recipient_id, platform):
@@ -266,6 +269,9 @@ class AccountLinkLogic(BaseLogic):
         self.check_accounts(initiator, former_owner, request.initiator_platform)
         if request.expires_at <= datetime.now(timezone.utc):
             raise AccountLinkExpiredError()
+
+        if await self.dao.achievement.has_achievement_data(former_owner.id):
+            raise AccountLinkAchievementDataError()
 
         await self.dao.record_organ_account_removal(
             former_owner.id, actor_user_id=initiator.id, reason='account_merged',

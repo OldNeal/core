@@ -15,14 +15,15 @@ logs_router = APIRouter(
 @logs_router.get(
     '/file/get/{category}/{file_name}',
     response_class=FileResponse,
-    responses={200: {'content': {'text/plain': {'schema': {'type': 'string'}}}}},
+    responses={200: {'content': {'text/plain': {'schema': {'type': 'string'}}, 'application/zip': {}}}},
 )
 async def logs_file_get(
     category: str = Path(),
     file_name: str = Path(),
 ):
     file = await LogsService().get_file_by_name(category, file_name)
-    return FileResponse(file, filename=file.name, media_type='text/plain', headers={'Cache-Control': 'no-store'})
+    media_type = 'application/zip' if file.suffix.lower() == '.zip' else 'text/plain'
+    return FileResponse(file, filename=file.name, media_type=media_type, headers={'Cache-Control': 'no-store'})
 
 
 @logs_router.get('/file/names', response_model=AnswerLogFileNames)

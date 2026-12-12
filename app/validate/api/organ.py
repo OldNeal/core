@@ -5,7 +5,8 @@ from pydantic import Field, StringConstraints, model_validator
 
 from app.validate.api.base import datetime, Literal, BaseAPIValidate, Any, AnswerBody, AnswerBaseBody, MemberInfo, UserDB, ForButtons, Page
 from app.validate.api.base import AnswerUserBody
-from app.validate.api.item import MAX_STACK_QUANTITY, ItemInfo
+from app.constants import MAX_STACK_QUANTITY
+from app.validate.api.item import ItemInfo
 from app.validate.logic.setting import OrganSettingValidate
 
 class AnswerOrganInfoBase(AnswerBaseBody):

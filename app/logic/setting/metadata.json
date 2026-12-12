@@ -571,6 +571,19 @@
         "choises": null,
         "allowed_values": null,
         "depends_on": null
+      },
+      "displayed_achievements": {
+        "name": "Показываемые достижения",
+        "group": "appearance",
+        "description": "До трёх полученных достижений в порядке показа на витрине.",
+        "value_type": "list",
+        "min_items": 0,
+        "max_items": 3,
+        "item_type": "str",
+        "unique_items": true,
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true
       }
     },
     "organ": {

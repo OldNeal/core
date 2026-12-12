@@ -1,11 +1,8 @@
 import hashlib
 import json
 from datetime import UTC, datetime
-from pathlib import Path
-from zipfile import ZipFile
 
 from app.logging.files import LogFiles
-from app.logging.paths import LogPaths
 
 
 EVENT_TYPES = {
@@ -102,28 +99,9 @@ def parse_event(line: bytes, *, only_organ_id: int) -> dict | None:
     }
 
 
-def _records():
-    files = LogFiles.get_by_type('organ')
-    directory = Path(LogPaths.organ)
-    if directory.resolve() == Path(LogPaths.logs).resolve() / directory.relative_to(LogPaths.logs):
-        files += sorted(file for file in directory.glob('*.log.zip') if file.is_file() and not file.is_symlink())
-    for file in files:
-        if file.name.split('_', 1)[0].upper() not in EVENT_TYPES:
-            continue
-        if file.suffix == '.zip':
-            with ZipFile(file) as archive:
-                for member in archive.infolist():
-                    if not member.is_dir() and Path(member.filename).suffix == '.log':
-                        with archive.open(member) as stream:
-                            yield from stream
-        else:
-            with file.open('rb') as stream:
-                yield from stream
-
-
 def read_organ_logs(organ_id: int, before: datetime | None) -> list[dict]:
     events = {}
-    for line in _records():
+    for line in LogFiles.iter_lines('organ', *EVENT_TYPES):
         try:
             event = parse_event(line, only_organ_id=organ_id)
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError):

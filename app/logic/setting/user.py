@@ -42,6 +42,9 @@ class UserSetting(BaseSetting):
     emodzi: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
     custom_emodzi_id: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
     description: str | None = Field(default=None, json_schema_extra={'group': 'appearance', 'resettable': True})
+    displayed_achievements: list[str] = Field(
+        default_factory=list, json_schema_extra={'value_format': 'achievement_count'},
+    )
 
     @computed_field
     @property

@@ -117,22 +117,24 @@ async def item_inventory(
     purpose_user_id: int | None = Query(None),
     page: int | None = Query(None, ge=0),
     per_page: int = Query(5, ge=1),
+    search: str | None = Query(None),
     session=Depends(get_session()),
 ):
     return await ItemService(
         session,
         user_id,
         purpose_user_id=purpose_user_id,
-    ).inventory(page, per_page)
+    ).inventory(page, per_page, search)
 
 
 @item_router.get('/list', response_model=AnswerItems)
 async def item_list(
     page: int | None = Query(None, ge=0),
     per_page: int = Query(5, ge=1),
+    search: str | None = Query(None),
     session=Depends(get_session()),
 ):
-    return await ItemService(session).list_items(page, per_page)
+    return await ItemService(session).list_items(page, per_page, search)
 
 
 @item_router.get('/{item_id}', response_model=ItemInfo)

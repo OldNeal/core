@@ -1,6 +1,7 @@
 from sqlalchemy import String, ARRAY, BigInteger, ForeignKey, JSON, Integer, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
+from app.db.models.achievement import AchievementWalletDB, UserAchievementDB, UserMetricsDB
 from app.db.models.beyonder import AdvancementDB, BeyonderDB
 from app.db.models.organ import MemberDB
 from app.db.models.newspaper import ReaderDB
@@ -55,6 +56,9 @@ class UserDB(Base):
     player: Mapped[PlayerDB | None] = relationship('PlayerDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
     readers: Mapped[list['ReaderDB']] = relationship('ReaderDB', uselist=True, lazy='select', back_populates='user', cascade='all, delete-orphan')
     inventory: Mapped[InventoryDB | None] = relationship('InventoryDB', uselist=False, lazy='joined', back_populates='user', cascade='all, delete-orphan')
+    achievement_metrics: Mapped[UserMetricsDB | None] = relationship(lazy='select', passive_deletes='all')
+    achievements: Mapped[list[UserAchievementDB]] = relationship(lazy='select', passive_deletes='all')
+    achievement_wallet: Mapped[AchievementWalletDB | None] = relationship(lazy='select', passive_deletes='all')
     promo_code_redemptions: Mapped[list[PromoCodeRedemptionDB]] = relationship(
         back_populates='user',
         cascade='all, delete-orphan',

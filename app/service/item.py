@@ -19,8 +19,8 @@ class ItemService(BaseService):
             is_admin=self.is_admin,
         )
 
-    async def list_items(self, page: int | None = None, per_page: int = 5):
-        return await self.logic.list_items(page, per_page)
+    async def list_items(self, page: int | None = None, per_page: int = 5, search: str | None = None):
+        return await self.logic.list_items(page, per_page, search)
 
     async def get_item(self, item_id: int):
         return await self.logic.get_item(item_id)
@@ -28,8 +28,8 @@ class ItemService(BaseService):
     async def get_inventory_item(self, item_id: int):
         return await self.logic.get_inventory_item(item_id)
 
-    async def inventory(self, page: int | None = None, per_page: int = 5):
-        return await self.logic.inventory(page, per_page)
+    async def inventory(self, page: int | None = None, per_page: int = 5, search: str | None = None):
+        return await self.logic.inventory(page, per_page, search)
 
     async def give(self, item_id: int, quantity: int, *, notify_recipient: bool = True):
         return await self.logic.give(item_id, quantity, notify_recipient=notify_recipient)

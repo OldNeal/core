@@ -3,6 +3,7 @@ from datetime import datetime, time, timedelta, timezone
 from app.db.models.item import InventoryDB
 from app.exception.base import UserDontFind
 from app.exception.item import ItemDontFindException
+from app.constants import ACTIVITY_POINTS_MESSAGE
 from app.logging.achievement import ANSWER_REWARD, MESSAGE_REWARD
 from app.logic.achievement import AchievementLogic
 from app.logic.base import with_user
@@ -17,9 +18,8 @@ from config import settings
 
 
 ACTIVITY_POINTS_TAG = 'activity_point'
-ACTIVITY_POINTS_MESSAGE = 10
 ACTIVITY_POINTS_VOICE_MINUTE = 5
-MIN_ACTIVITY_POINTS_QUESTION = 15
+MIN_ACTIVITY_POINTS_QUESTION = 100
 VOICE_REWARD = 'награда за голосовую активность Discord'
 
 
@@ -88,7 +88,7 @@ class ActivityLogic(ItemLogic):
             allow_partial=True,
         )
         points, total = await self.change_activity_points(self.user, points, MESSAGE_REWARD)
-        await AchievementLogic(self.dao).record_reward(self.user.id, MESSAGE_REWARD, points, message_count=count)
+        await AchievementLogic(self.dao.session).record_reward(self.user.id, MESSAGE_REWARD, points, message_count=count)
         await self.dao.flush()
         self.botlog.get_activity_points(points, total, MESSAGE_REWARD, recipient_user_id=self.user.id, achievement_tracked=True)
         await self._notify_activity_limit()
@@ -121,13 +121,13 @@ class ActivityLogic(ItemLogic):
             get_activity_points=points,
         )
 
-    async def get_activity_points_question(self, difficulty: int):
+    async def get_activity_points_question(self):
         points, total = await self.change_activity_points(
             self.user,
-            MIN_ACTIVITY_POINTS_QUESTION * max(1, difficulty),
+            MIN_ACTIVITY_POINTS_QUESTION,
             ANSWER_REWARD,
         )
-        await AchievementLogic(self.dao).record_reward(self.user.id, ANSWER_REWARD, points)
+        await AchievementLogic(self.dao.session).record_reward(self.user.id, ANSWER_REWARD, points)
         await self.dao.flush()
         self.botlog.get_activity_points(points, total, ANSWER_REWARD, recipient_user_id=self.user.id, achievement_tracked=True)
         return points, total

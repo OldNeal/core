@@ -60,10 +60,12 @@ class BaseDAO(Generic[T]):
         except SQLAlchemyError as e:
             raise
 
-    async def find_one_or_none(self, filters: dict):
+    async def find_one_or_none(self, filters: dict, *, populate_existing: bool = False):
         # Найти одну запись по фильтрам
         try:
             query = select(self.model).filter_by(**filters)
+            if populate_existing:
+                query = query.execution_options(populate_existing=True)
             if self.load and len(self.load) > 0:
                 query = query.options(*self.load)
             result = await self.session.execute(query)
@@ -252,4 +254,4 @@ class BaseDAO(Generic[T]):
 
     async def query_by_id(self, data_id: int):
         return await self.find_one_or_none_by_id(data_id)
-    
+

@@ -1,37 +1,54 @@
-from functools import partial
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from starlette.concurrency import run_in_threadpool
-
-from app.db.dao.models import DAO
-from app.exception.achievement import MetricsHistoryAlreadyRestored
 from app.logic.achievement import AchievementLogic
-from app.logic.activity import ACTIVITY_POINTS_MESSAGE
-from app.logging.achievement import read_historical_rewards
-from app.redis.store import store
 from app.service.base import BaseService
-from app.validate.api.achievement import AnswerMetricsRestore
-from config import settings
+from app.validate.api.achievement import (
+    AchievementBalance,
+    AchievementCatalogEntry,
+    AchievementProgress,
+    AchievementSeriesPage,
+    AchievementShowcase,
+    AchievementStatistics,
+    AnswerMetricsRestore,
+)
 
 
 class AchievementService(BaseService):
-    async def restore_metrics(self, user_id: int) -> AnswerMetricsRestore:
-        redis = store.achievement
-        if await redis.history_restored(user_id):
-            raise MetricsHistoryAlreadyRestored()
-
-        logic = AchievementLogic(DAO(self.session))
-        question_ids = await logic.dao.user_metrics.authored_question_ids(user_id)
-        rewards = await run_in_threadpool(read_historical_rewards, user_id, question_ids)
-        await logic.lock_user(user_id)
-        metrics = await logic.dao.user_metrics.get_or_create(user_id)
-        if metrics.history_restored:
-            await redis.mark_history_restored(user_id)
-            raise MetricsHistoryAlreadyRestored()
-
-        points_per_message = ACTIVITY_POINTS_MESSAGE * settings.activity_points_factor
-        if not await logic.restore(metrics, rewards, points_per_message):
-            return AnswerMetricsRestore(status='no_history')
-        self.session.info.setdefault('after_commit', []).append(
-            partial(redis.mark_history_restored, user_id),
+    def __init__(
+        self,
+        session: AsyncSession,
+        user_id: int | None = None,
+        purpose_user_id: int | None = None,
+        is_admin: bool = False,
+    ):
+        super().__init__(session, user_id, purpose_user_id, is_admin)
+        self.logic = AchievementLogic(
+            session, user_id=user_id, purpose_user_id=purpose_user_id, is_admin=self.is_admin,
         )
-        return AnswerMetricsRestore(status='restored')
+
+    async def catalog(self) -> list[AchievementCatalogEntry]:
+        return await self.logic.catalog()
+
+    async def collection(self, user_id: int) -> list[AchievementProgress]:
+        return await self.logic.collection(user_id)
+
+    async def collection_page(self, user_id: int, page: int, per_page: int, show_all: bool, sort_progress: bool) -> AchievementSeriesPage:
+        return await self.logic.collection_page(user_id, page, per_page, show_all, sort_progress)
+
+    async def achievement(self, user_id: int, code: str) -> list[AchievementProgress]:
+        return await self.logic.achievement(user_id, code)
+
+    async def balance(self, user_id: int) -> AchievementBalance:
+        return await self.logic.balance(user_id)
+
+    async def statistics(self, user_id: int) -> AchievementStatistics:
+        return await self.logic.statistics(user_id)
+
+    async def set_showcase(self, user_id: int, showcase: AchievementShowcase) -> AchievementShowcase:
+        return await self.logic.set_showcase(user_id, showcase)
+
+    async def restore_metrics(self, user_id: int) -> AnswerMetricsRestore:
+        return await self.logic.restore_metrics(user_id)
+
+    async def backfill_user(self, user_id: int) -> None:
+        await self.logic.backfill_user(user_id)

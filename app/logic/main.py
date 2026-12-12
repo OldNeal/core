@@ -1,12 +1,16 @@
 from functools import partial
 
 from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy.exc import IntegrityError
 
+from app.logic.achievement import AchievementLogic
 from app.logic.base import BaseLogic, with_user
+from app.validate.api.achievement import AchievementShowcase, AnswerProfileInfo
 from app.validate.api.base import (
-    AnswerBaseInfo, AnswerChatBody, AnswerDiscordServerBody, AnswerUserBody,
+    AnswerChatBody, AnswerDiscordServerBody, AnswerUserBody,
     AnswerUsersBody, DiscordServerBody, QueryUserUpdate,
 )
 from app.validate.api.chat import AnswerChatSetting, AnswerChatSettingValues, ChatSettingDefault, QueryChatUpdate
@@ -21,21 +25,39 @@ from app.validate.api.user import AnswerUserSetting, AnswerUserSettingValues, Us
     'settings_default',
 )
 class MainLogic(BaseLogic):
+    async def _account_settings(self) -> UserSetting:
+        rows = await self.dao.achievement.showcase(self.user.id)
+        return UserSetting(self.user.setting | {'displayed_achievements': [code for code, _ in rows]})
+
     async def settings(self):
-        setting = UserSetting(self.user.setting)
+        setting = await self._account_settings()
         return AnswerUserSetting(user=self.return_query_body(self.user), settings=setting.validate)
 
     async def settings_values(self):
-        setting = UserSetting(self.user.setting)
+        setting = await self._account_settings()
         return AnswerUserSettingValues(user=self.return_query_body(self.user), values=setting.public_values)
 
     async def settings_redact(self, parametrs: dict):
         setting = UserSetting(self.user.setting | {'name': self.user._name})
+        showcase = None
+        if 'displayed_achievements' in parametrs:
+            try:
+                showcase = AchievementShowcase.model_validate({'codes': parametrs['displayed_achievements']})
+            except ValidationError as exc:
+                errors = [
+                    dict(error, loc=('body', 'parametrs', 'displayed_achievements', *error['loc'][1:]))
+                    for error in exc.errors()
+                ]
+                raise RequestValidationError(errors) from exc
         setting.update(parametrs)
-        self.user.setting = setting.model_dump_db()
-        self.dao.user.update_obj(self.user, setting.model_dump())
+        if showcase is not None:
+            await AchievementLogic(self.dao.session).set_showcase(self.user.id, showcase)
+        values = setting.model_dump_db()
+        values.pop('displayed_achievements', None)
+        self.user.setting = values
+        self.dao.user.update_obj(self.user, setting.model_dump(exclude={'displayed_achievements'}))
         await self.dao.flush()
-        return AnswerUserSetting(user=self.return_query_body(self.user), settings=setting.validate)
+        return await self.settings()
 
     async def settings_default(self, default: UserSettingDefault):
         setting = UserSetting(self.user.setting | {'name': self.user._name})
@@ -64,13 +86,18 @@ class MainLogic(BaseLogic):
                 setattr(self.user, default.parametr, None)
         else:
             raise ParametrValidationException('Укажите параметр, группу или is_all')
+        if default.is_all or default.group == 'appearance' or (
+            not default.group and default.parametr == 'displayed_achievements'
+        ):
+            await AchievementLogic(self.dao.session).set_showcase(self.user.id, AchievementShowcase(codes=[]))
         await self.dao.flush()
-        return AnswerUserSetting(user=self.return_query_body(self.user), settings=setting.validate)
+        return await self.settings()
 
     async def info(self):
-        user =  await self.get_user()
+        user = await self.get_user()
         body = self.return_query_body(user)
-        return AnswerBaseInfo(user=body, purpose=body).to_query(user)
+        achievements = await AchievementLogic(self.dao.session).profile_showcase(user.id)
+        return AnswerProfileInfo(user=body, purpose=body, achievements=achievements).to_query(user)
 
     async def update(self, data: QueryUserUpdate):
         discord = None

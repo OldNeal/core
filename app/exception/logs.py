@@ -5,6 +5,7 @@ class LogsFilesException(BaseException):
 
 class DontExistCategoryException(LogsFilesException):
     default_message = 'Нет такой категории'
+    status_code = 404
 
 class DontHavePermissionException(LogsFilesException):
     default_message = 'Нет доступа'
@@ -12,3 +13,4 @@ class DontHavePermissionException(LogsFilesException):
 
 class DontLogFileException(LogsFilesException):
     default_message = 'Только .log файлы'
+    status_code = 400

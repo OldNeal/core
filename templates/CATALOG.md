@@ -48,8 +48,36 @@
 [DAO](core/app/db/dao/sample.py.tpl) и его регистрация в [инструкции](README.md#core)
 
 - [base.py](../app/db/dao/base.py) · `BaseDAO`
-- [models.py](../app/db/dao/models.py) · `UserDAO`, `ChatDAO`, `TgChatDAO`, `TgUserDAO`, `BeyonderDAO`, `PathDAO`, `SequenceDAO`, `GreatAncientDAO`, `OrganDAO`, `MemberDAO`, `NewsPaperDAO`, `ReaderDAO`, `PlayerDAO`, `EruditeDAO`, `QuestionDAO`, `AnswerQuestionDAO`, `ResultsQuestionDAO`, `ItemSketchDAO`, `InventoryDAO`, `ItemDAO`, `DAO`
+- [models.py](../app/db/dao/models.py) · `DAO` (сборка и совместимые импорты)
+- [achievement.py](../app/db/dao/achievement.py) · `AchievementDAO`
+- [advancement.py](../app/db/dao/advancement.py) · `AdvancementDAO`
+- [answer_question.py](../app/db/dao/answer_question.py) · `AnswerQuestionDAO`
+- [beyonder.py](../app/db/dao/beyonder.py) · `BeyonderDAO`
+- [chat.py](../app/db/dao/chat.py) · `ChatDAO`
+- [ds_server.py](../app/db/dao/ds_server.py) · `DsServerDAO`
+- [ds_user.py](../app/db/dao/ds_user.py) · `DsUserDAO`
+- [erudite.py](../app/db/dao/erudite.py) · `EruditeDAO`
+- [great_ancient.py](../app/db/dao/great_ancient.py) · `GreatAncientDAO`
+- [inventory.py](../app/db/dao/inventory.py) · `InventoryDAO`
+- [item.py](../app/db/dao/item.py) · `ItemDAO`
+- [item_sketch.py](../app/db/dao/item_sketch.py) · `ItemSketchDAO`
+- [member.py](../app/db/dao/member.py) · `MemberDAO`
+- [news_paper.py](../app/db/dao/news_paper.py) · `NewsPaperDAO`
+- [organ.py](../app/db/dao/organ.py) · `OrganDAO`
+- [organ_event.py](../app/db/dao/organ_event.py) · `OrganEventDAO`
+- [path.py](../app/db/dao/path.py) · `PathDAO`
+- [player.py](../app/db/dao/player.py) · `PlayerDAO`
 - [promocode.py](../app/db/dao/promocode.py) · `PromoCodeDAO`
+- [question.py](../app/db/dao/question.py) · `QuestionDAO`
+- [reader.py](../app/db/dao/reader.py) · `ReaderDAO`
+- [results_question.py](../app/db/dao/results_question.py) · `ResultsQuestionDAO`
+- [sequence.py](../app/db/dao/sequence.py) · `SequenceDAO`
+- [tg_chat.py](../app/db/dao/tg_chat.py) · `TgChatDAO`
+- [tg_user.py](../app/db/dao/tg_user.py) · `TgUserDAO`
+- [user.py](../app/db/dao/user.py) · `UserDAO`
+- [user_metrics.py](../app/db/dao/user_metrics.py) · `UserMetricsDAO`
+- [warehouse.py](../app/db/dao/warehouse.py) · `WarehouseDAO`
+- [warehouse_access.py](../app/db/dao/warehouse_access.py) · `WarehouseAccessDAO`
 
 ### `app/db/metods`
 

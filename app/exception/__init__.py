@@ -5,6 +5,7 @@ from .account_link import (
     AccountLinkAlreadyPendingError,
     AccountLinkAlreadyLinkedError,
     AccountLinkAccountBannedError,
+    AccountLinkAchievementDataError,
     AccountLinkCodesBlockedError,
     AccountLinkNotFoundError,
     AccountLinkClosedError,
@@ -49,7 +50,7 @@ from .organ import (
     OrganInvitationsDisabledError,
 )
 from .logs import DontLogFileException, DontHavePermissionException, DontExistCategoryException
-from .newspaper import ExistNewsPaperError, ReaderError, NewsPaperPermissioError, NewsPaperHasOtherReadersError
+from .newspaper import ExistNewsPaperError, ReaderError, AlreadyReaderError, NewsPaperPermissioError, NewsPaperHasOtherReadersError
 from .setting import ParametrValidateError, ParametrExistError, RankValidateError, ChoisesValidateError
 
 exceptions: list[type[BaseException]] = [
@@ -59,6 +60,7 @@ exceptions: list[type[BaseException]] = [
     AccountLinkAlreadyPendingError,
     AccountLinkAlreadyLinkedError,
     AccountLinkAccountBannedError,
+    AccountLinkAchievementDataError,
     AccountLinkCodesBlockedError,
     AccountLinkNotFoundError,
     AccountLinkClosedError,
@@ -121,6 +123,7 @@ exceptions: list[type[BaseException]] = [
     DontExistCategoryException,
     ExistNewsPaperError,
     ReaderError,
+    AlreadyReaderError,
     NewsPaperPermissioError,
     NewsPaperHasOtherReadersError,
     QuestionDontFindException,
@@ -136,13 +139,15 @@ exceptions: list[type[BaseException]] = [
     UpseqError
 ]
 
-exception_codes = {e.status_code:e for e in exceptions}
-
 def get_exception_codes(codes: list[int] | None = None, types: list[str] | None = None):
-    base = {PermissionException.status_code:{'description':PermissionException.default_message, 'model':PermissionException.model_response}}
-    if codes:
-        return base | {k:{'description':v.default_message, 'model':v.model_response} for k,v in exception_codes.items() if k in codes} 
-    elif types:    
-        return base | {k:{'description':v.default_message, 'model':v.model_response} for k,v in exception_codes.items() if v.type() in types} 
-    else:
-        return {k:{'description':v.default_message, 'model':v.model_response} for k,v in exception_codes.items()} 
+    selected = [e for e in exceptions if (not codes or e.status_code in codes) and (not types or e.type() in types)]
+    if codes or types:
+        selected.insert(0, PermissionException)
+    responses = {}
+    for error in selected:
+        response = responses.setdefault(error.status_code, {'description': '', 'model': error.model_response})
+        descriptions = response['description'].split(' / ') if response['description'] else []
+        if error.default_message not in descriptions:
+            descriptions.append(error.default_message)
+        response['description'] = ' / '.join(descriptions)
+    return responses
