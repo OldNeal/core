@@ -18,7 +18,7 @@
       "levels": [
         {
           "code": "messages_1",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "coffee",
@@ -27,7 +27,7 @@
         },
         {
           "code": "messages_2",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "coffee",
@@ -36,7 +36,7 @@
         },
         {
           "code": "messages_3",
-          "threshold": 10000,
+          "threshold": 20000,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "coffee",
@@ -45,7 +45,7 @@
         },
         {
           "code": "messages_4",
-          "threshold": 50000,
+          "threshold": 100000,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "coffee",
@@ -54,7 +54,7 @@
         },
         {
           "code": "messages_5",
-          "threshold": 100000,
+          "threshold": 200000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "coffee",
@@ -71,7 +71,7 @@
       "levels": [
         {
           "code": "answers_1",
-          "threshold": 10,
+          "threshold": 20,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -80,7 +80,7 @@
         },
         {
           "code": "answers_2",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -89,7 +89,7 @@
         },
         {
           "code": "answers_3",
-          "threshold": 500,
+          "threshold": 1000,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -98,7 +98,7 @@
         },
         {
           "code": "answers_4",
-          "threshold": 2000,
+          "threshold": 4000,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -107,7 +107,7 @@
         },
         {
           "code": "answers_5",
-          "threshold": 10000,
+          "threshold": 20000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -124,7 +124,7 @@
       "levels": [
         {
           "code": "correct_answers_1",
-          "threshold": 10,
+          "threshold": 20,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -133,7 +133,7 @@
         },
         {
           "code": "correct_answers_2",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -142,7 +142,7 @@
         },
         {
           "code": "correct_answers_3",
-          "threshold": 500,
+          "threshold": 1000,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -151,7 +151,7 @@
         },
         {
           "code": "correct_answers_4",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -160,7 +160,7 @@
         },
         {
           "code": "correct_answers_5",
-          "threshold": 5000,
+          "threshold": 10000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -177,7 +177,7 @@
       "levels": [
         {
           "code": "questions_created_1",
-          "threshold": 1,
+          "threshold": 2,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -186,7 +186,7 @@
         },
         {
           "code": "questions_created_2",
-          "threshold": 10,
+          "threshold": 20,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -195,7 +195,7 @@
         },
         {
           "code": "questions_created_3",
-          "threshold": 50,
+          "threshold": 100,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -204,7 +204,7 @@
         },
         {
           "code": "questions_created_4",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -213,7 +213,7 @@
         },
         {
           "code": "questions_created_5",
-          "threshold": 500,
+          "threshold": 1000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -230,7 +230,7 @@
       "levels": [
         {
           "code": "answer_streak_1",
-          "threshold": 5,
+          "threshold": 10,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -239,7 +239,7 @@
         },
         {
           "code": "answer_streak_2",
-          "threshold": 10,
+          "threshold": 20,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -248,7 +248,7 @@
         },
         {
           "code": "answer_streak_3",
-          "threshold": 25,
+          "threshold": 50,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -257,7 +257,7 @@
         },
         {
           "code": "answer_streak_4",
-          "threshold": 50,
+          "threshold": 100,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -266,7 +266,7 @@
         },
         {
           "code": "answer_streak_5",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -283,27 +283,27 @@
       "levels": [
         {
           "code": "activity_streak_1",
-          "threshold": 3,
+          "threshold": 6,
           "rarity": "common"
         },
         {
           "code": "activity_streak_2",
-          "threshold": 7,
+          "threshold": 14,
           "rarity": "uncommon"
         },
         {
           "code": "activity_streak_3",
-          "threshold": 30,
+          "threshold": 60,
           "rarity": "rare"
         },
         {
           "code": "activity_streak_4",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "epic"
         },
         {
           "code": "activity_streak_5",
-          "threshold": 365,
+          "threshold": 730,
           "rarity": "legendary"
         }
       ]
@@ -316,7 +316,7 @@
       "levels": [
         {
           "code": "message_points_1",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "coffee",
@@ -325,7 +325,7 @@
         },
         {
           "code": "message_points_2",
-          "threshold": 10000,
+          "threshold": 20000,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "coffee",
@@ -334,7 +334,7 @@
         },
         {
           "code": "message_points_3",
-          "threshold": 100000,
+          "threshold": 200000,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "coffee",
@@ -343,7 +343,7 @@
         },
         {
           "code": "message_points_4",
-          "threshold": 500000,
+          "threshold": 1000000,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "coffee",
@@ -352,7 +352,7 @@
         },
         {
           "code": "message_points_5",
-          "threshold": 1000000,
+          "threshold": 2000000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "coffee",
@@ -369,7 +369,7 @@
       "levels": [
         {
           "code": "answer_points_1",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -378,7 +378,7 @@
         },
         {
           "code": "answer_points_2",
-          "threshold": 10000,
+          "threshold": 20000,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -387,7 +387,7 @@
         },
         {
           "code": "answer_points_3",
-          "threshold": 50000,
+          "threshold": 100000,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -396,7 +396,7 @@
         },
         {
           "code": "answer_points_4",
-          "threshold": 100000,
+          "threshold": 200000,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -405,7 +405,7 @@
         },
         {
           "code": "answer_points_5",
-          "threshold": 500000,
+          "threshold": 1000000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -422,7 +422,7 @@
       "levels": [
         {
           "code": "question_author_points_1",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -431,7 +431,7 @@
         },
         {
           "code": "question_author_points_2",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -440,7 +440,7 @@
         },
         {
           "code": "question_author_points_3",
-          "threshold": 10000,
+          "threshold": 20000,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -449,7 +449,7 @@
         },
         {
           "code": "question_author_points_4",
-          "threshold": 50000,
+          "threshold": 100000,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -458,7 +458,7 @@
         },
         {
           "code": "question_author_points_5",
-          "threshold": 100000,
+          "threshold": 200000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -475,27 +475,27 @@
       "levels": [
         {
           "code": "newspaper_notifies_1",
-          "threshold": 10,
+          "threshold": 20,
           "rarity": "common"
         },
         {
           "code": "newspaper_notifies_2",
-          "threshold": 50,
+          "threshold": 100,
           "rarity": "uncommon"
         },
         {
           "code": "newspaper_notifies_3",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "rare"
         },
         {
           "code": "newspaper_notifies_4",
-          "threshold": 500,
+          "threshold": 1000,
           "rarity": "epic"
         },
         {
           "code": "newspaper_notifies_5",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "legendary"
         }
       ]
@@ -508,27 +508,27 @@
       "levels": [
         {
           "code": "total_points_1",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "common"
         },
         {
           "code": "total_points_2",
-          "threshold": 10000,
+          "threshold": 20000,
           "rarity": "uncommon"
         },
         {
           "code": "total_points_3",
-          "threshold": 100000,
+          "threshold": 200000,
           "rarity": "rare"
         },
         {
           "code": "total_points_4",
-          "threshold": 500000,
+          "threshold": 1000000,
           "rarity": "epic"
         },
         {
           "code": "total_points_5",
-          "threshold": 1000000,
+          "threshold": 2000000,
           "rarity": "legendary"
         }
       ]
@@ -541,27 +541,27 @@
       "levels": [
         {
           "code": "longest_newspaper_notify_streak_1",
-          "threshold": 3,
+          "threshold": 6,
           "rarity": "common"
         },
         {
           "code": "longest_newspaper_notify_streak_2",
-          "threshold": 7,
+          "threshold": 14,
           "rarity": "uncommon"
         },
         {
           "code": "longest_newspaper_notify_streak_3",
-          "threshold": 30,
+          "threshold": 60,
           "rarity": "rare"
         },
         {
           "code": "longest_newspaper_notify_streak_4",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "epic"
         },
         {
           "code": "longest_newspaper_notify_streak_5",
-          "threshold": 365,
+          "threshold": 730,
           "rarity": "legendary"
         }
       ]
@@ -574,27 +574,27 @@
       "levels": [
         {
           "code": "achievement_points_earned_1",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "common"
         },
         {
           "code": "achievement_points_earned_2",
-          "threshold": 500,
+          "threshold": 1000,
           "rarity": "uncommon"
         },
         {
           "code": "achievement_points_earned_3",
-          "threshold": 2000,
+          "threshold": 4000,
           "rarity": "rare"
         },
         {
           "code": "achievement_points_earned_4",
-          "threshold": 5000,
+          "threshold": 10000,
           "rarity": "epic"
         },
         {
           "code": "achievement_points_earned_5",
-          "threshold": 10000,
+          "threshold": 20000,
           "rarity": "legendary"
         }
       ]
@@ -607,7 +607,7 @@
       "levels": [
         {
           "code": "incorrect_answers_1",
-          "threshold": 10,
+          "threshold": 20,
           "rarity": "common",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -616,7 +616,7 @@
         },
         {
           "code": "incorrect_answers_2",
-          "threshold": 100,
+          "threshold": 200,
           "rarity": "uncommon",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -625,7 +625,7 @@
         },
         {
           "code": "incorrect_answers_3",
-          "threshold": 500,
+          "threshold": 1000,
           "rarity": "rare",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -634,7 +634,7 @@
         },
         {
           "code": "incorrect_answers_4",
-          "threshold": 1000,
+          "threshold": 2000,
           "rarity": "epic",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -643,7 +643,7 @@
         },
         {
           "code": "incorrect_answers_5",
-          "threshold": 5000,
+          "threshold": 10000,
           "rarity": "legendary",
           "resource_reward": {
             "item_tag": "quiz_ticket",
@@ -657,19 +657,19 @@
     "legendary": [
       {
         "item_tag": "chaos_coin",
-        "quantity": 10
+        "quantity": 5
       }
     ],
     "mythical": [
       {
         "item_tag": "chaos_coin",
-        "quantity": 30
+        "quantity": 15
       }
     ],
     "transcendent": [
       {
         "item_tag": "chaos_coin",
-        "quantity": 50
+        "quantity": 25
       }
     ]
   },
@@ -693,14 +693,16 @@
       "name": "Первый бог",
       "description": "Первым среди игроков достигните нулевой последовательности.",
       "rarity": "mythical",
-      "emodzi": "🌟"
+      "emodzi": "🌟",
+      "additional_rewards": [{"item_tag": "chaos_coin", "quantity": 30}]
     },
     {
       "code": "world_first_ga",
       "name": "Первый Великий Древний",
       "description": "Первым среди игроков станьте Великим Древним.",
       "rarity": "transcendent",
-      "emodzi": "🌌"
+      "emodzi": "🌌",
+      "additional_rewards": [{"item_tag": "chaos_coin", "quantity": 50}]
     }
   ],
   "personal_advancement_achievements": [

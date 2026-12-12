@@ -53,7 +53,10 @@ def load_history(section: str) -> tuple[Achievement, ...]:
             name=data['name'], description=data['description'], rarity=rarity,
             points=RARITY_POINTS[rarity], emodzi=data['emodzi'],
             custom_emodzi_id=data.get('custom_emodzi_id', _METADATA.get('custom_emodzi_ids', {}).get(data['code'])),
-            additional_rewards=rarity_rewards(rarity),
+            additional_rewards=(
+                tuple(ResourceReward(**reward) for reward in data['additional_rewards'])
+                if 'additional_rewards' in data else rarity_rewards(rarity)
+            ),
         ))
     return tuple(result)
 
