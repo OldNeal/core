@@ -125,7 +125,7 @@ class QuestionDAO(BaseDAO[QuestionDB]):
             .where(
                 self.model.is_hidden.is_(False),
                 self.model.is_deleted.is_(False),
-                tag_count >= 3,
+                tag_count >= 0,
                 correct_answers_count >= correct_count,
                 incorrect_answers_count >= incorrect_count,
                 ~recent_incorrect_answer,
