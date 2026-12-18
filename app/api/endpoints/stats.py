@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, Query
-from app.validate.api.base import AnswerBaseInfo
+from fastapi import APIRouter, Depends
 from app.api.depends.session import get_session
-from app.exception import get_exception_codes
+from app.api.depends.user import OptionalUserId
 from app.service.stats import StatsService
-from app.validate.api.stats import AnswerAllStats
+from app.validate.api.exception import BaseExceptionResponse
+from app.validate.api.stats import AnswerAllStats, AnswerLeaderboard, LeaderboardKind
 
 stats_router = APIRouter(prefix='/stats', tags=['stats'])
 
@@ -12,3 +12,16 @@ async def stats_all(
                      session = Depends(get_session())
                      ):
     return await StatsService(session).all()
+
+
+@stats_router.get(
+    '/leaderboards/{kind}',
+    response_model=AnswerLeaderboard,
+    responses={400: {'description': 'Ошибка валидации запроса', 'model': BaseExceptionResponse}},
+)
+async def stats_leaderboard(
+    kind: LeaderboardKind,
+    user_id: OptionalUserId = None,
+    session=Depends(get_session(commit=False)),
+):
+    return await StatsService(session, user_id=user_id).leaderboard(kind)

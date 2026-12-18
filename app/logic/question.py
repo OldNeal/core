@@ -4,6 +4,9 @@ import random
 from datetime import datetime, timedelta
 from functools import partial
 
+from sqlalchemy import select
+
+from app.logic.glicko2 import Rating, update_rating
 from app.logic.achievement import AchievementLogic
 from app.logic.activity import ActivityLogic
 from app.logging.achievement import QUESTION_AUTHOR_REWARD
@@ -19,6 +22,7 @@ from app.validate.api.question import (
     AnswerQuestionLimit,
     Question,
     QuestionSummary,
+    RatingInfo,
     QuestionAnswer,
     QuestionAnswerStatistics,
     QueryQuestionCreate,
@@ -78,6 +82,24 @@ class QuestionLogic(ActivityLogic):
             ttl=ttl,
         )
 
+    @staticmethod
+    def rating_info(entity):
+        return RatingInfo(value=entity.rating, deviation=entity.rating_deviation, volatility=entity.rating_volatility)
+
+    async def rate_answer(self, player, question, correct):
+        # User inventory is already locked; serialize all updates to the question.
+        await self.dao.session.execute(select(QuestionDB.id).where(QuestionDB.id == question.id).with_for_update())
+        await self.dao.session.refresh(question, ['rating', 'rating_deviation', 'rating_volatility'])
+        await self.dao.session.refresh(player, ['rating', 'rating_deviation', 'rating_volatility'])
+        player_before = Rating(player.rating, player.rating_deviation, player.rating_volatility)
+        question_before = Rating(question.rating, question.rating_deviation, question.rating_volatility)
+        player_after = update_rating(player_before, [(question_before, float(correct))])
+        question_after = update_rating(question_before, [(player_before, float(not correct))])
+        for entity, rating in ((player, player_after), (question, question_after)):
+            entity.rating = rating.value
+            entity.rating_deviation = rating.deviation
+            entity.rating_volatility = rating.volatility
+
     def question_body(
         self,
         question: QuestionDB,
@@ -86,6 +108,7 @@ class QuestionLogic(ActivityLogic):
     ):
         return Question(
             question_id=question.id,
+            rating=self.rating_info(question),
             body=question.body,
             description=question.description,
             tags=question.tags or [],
@@ -103,6 +126,7 @@ class QuestionLogic(ActivityLogic):
         return [
             QuestionSummary(
                 question_id=question.id,
+                rating=self.rating_info(question),
                 body=question.body,
                 description=question.description,
                 total_answers=len(question.answers),
@@ -281,6 +305,7 @@ class QuestionLogic(ActivityLogic):
             ResultsQuestionDB(answer_id=answer_id, achievement_difficulty=question.difficulty),
         )
         await self.dao.flush()
+        await self.rate_answer(user.player.erudite, question, answer.is_correct)
         await achievements.record_answer(user.id, question.difficulty, answer.is_correct)
         if answer.is_correct:
             activity_points, _ = await self.get_activity_points_question()
@@ -293,6 +318,7 @@ class QuestionLogic(ActivityLogic):
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),
             answer_id=answer_id,
+            player_rating=self.rating_info(user.player.erudite),
             is_correct=answer.is_correct,
             question=self.question_body(
                 question,
@@ -320,11 +346,13 @@ class QuestionLogic(ActivityLogic):
             ResultsQuestionDB(answer_id=answer.id, achievement_difficulty=question.difficulty),
         )
         await self.dao.flush()
+        await self.rate_answer(user.player.erudite, question, False)
         await achievements.record_answer(user.id, question.difficulty, False)
         return AnswerQuestionAnswer(
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),
             answer_id=answer.id,
+            player_rating=self.rating_info(user.player.erudite),
             is_correct=False,
             question=self.question_body(
                 question,
@@ -465,6 +493,7 @@ class QuestionLogic(ActivityLogic):
         return AnswerUserQuestionStatistics(
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),
+            rating=self.rating_info(user.player.erudite) if user.player and user.player.erudite else None,
             statistics=UserQuestionStatistics(
                 total=total_answers,
                 correct=correct_answers,

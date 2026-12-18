@@ -232,6 +232,16 @@
           }
         ]
       },
+      "notify_achievement": {
+        "name": "Уведомления о достижениях",
+        "group": "notifications",
+        "description": "Уведомлять о получении достижений и их наград.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": false,
+        "emodzi": "🏆",
+        "depends_on": [{"tag": "get_notify", "operator": "equals", "value": true}]
+      },
       "notify_item_give": {
         "name": "Уведомления о выдаче предметов",
         "group": "notifications",

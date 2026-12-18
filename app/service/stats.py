@@ -1,5 +1,6 @@
 from app.logic.stats import StatsLogic
 from app.service.base import BaseService
+from app.validate.api.stats import LeaderboardKind
 
 class StatsService(BaseService):
     def __init__(self, session, user_id: int | None = None, purpose_user_id: int | None = None, is_admin: bool = False):
@@ -8,4 +9,6 @@ class StatsService(BaseService):
 
     async def all(self):
         return await self.logic.all()
-    
+
+    async def leaderboard(self, kind: LeaderboardKind):
+        return await self.logic.leaderboard(kind)

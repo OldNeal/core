@@ -25,6 +25,7 @@ from app.db.dao.member import MemberDAO
 from app.db.dao.news_paper import NewsPaperDAO
 from app.db.dao.reader import ReaderDAO
 from app.db.dao.player import PlayerDAO
+from app.db.dao.leaderboard import LeaderboardDAO
 from app.db.dao.erudite import EruditeDAO
 from app.db.dao.question import QuestionDAO
 from app.db.dao.answer_question import AnswerQuestionDAO
@@ -60,6 +61,7 @@ class DAO:
         self.news_paper = NewsPaperDAO(self.session)
         self.reader = ReaderDAO(self.session)
         self.player = PlayerDAO(self.session)
+        self.leaderboard = LeaderboardDAO(self.session)
         self.erudite = EruditeDAO(self.session)
         self.question = QuestionDAO(self.session)
         self.answer_question = AnswerQuestionDAO(self.session)

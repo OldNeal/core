@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 class MessageHashs(BaseHashs):
     LIMIT_EXHAUSTED = 'message:telegram:notify:limit-exhausted'
     GET_ACTIVITY_POINT = 'message:telegram:notify:get-activity-point'
+    ACHIEVEMENT = 'message:telegram:notify:achievement'
     ITEM = 'message:telegram:notify:item:{action}'
     ORGAN = 'message:telegram:notify:organ:{action}'
 
@@ -36,6 +37,13 @@ class MessageHashs(BaseHashs):
 class MessageStore(BaseStore):
     hashs_cls = MessageHashs
     hashs: type[MessageHashs]
+
+    async def save_achievement_notification(self, tg_id, ds_id, settings, name, emodzi, rewards):
+        if not self._notifications_enabled(settings, 'notify_achievement', True):
+            return 0
+        return await self._enqueue(self.hashs.ACHIEVEMENT, tg_id, ds_id, settings, {
+            'name': name, 'emodzi': emodzi, 'rewards': rewards,
+        })
 
     async def save_limit_notification(self, user: 'UserDB', kind: str, counter_key: str, limit: int) -> int:
         if not self._notifications_enabled(user.setting, 'notify_limits', global_settings.TELEGRAM_NOTIFY_LIMITS):

@@ -23,6 +23,7 @@ class UserSetting(BaseSetting):
     get_notify: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_activity_points: bool = Field(default=False, json_schema_extra={'group': 'notifications'})
     notify_limits: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
+    notify_achievement: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_item_give: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_item_take: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     notify_item_transfer: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
@@ -59,7 +60,7 @@ class UserSetting(BaseSetting):
 
     @field_validator(
         'hidden_top', 'get_notify', 'notify_activity_points', 'notify_limits', 'notify_item_give',
-        'notify_item_take', 'notify_item_transfer', 'notify_organ', 'block_account_link_codes',
+        'notify_achievement', 'notify_item_take', 'notify_item_transfer', 'notify_organ', 'block_account_link_codes',
         'use_telegram_features', 'use_ephemeral_message', 'use_rich_message',
         'use_discord_ephemeral_message', mode='before'
     )

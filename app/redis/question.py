@@ -61,22 +61,22 @@ class QuestionStore(BaseStore):
         )
         return int(count) > 0
 
-    async def restore_question_attempt(self, user_id: int) -> str | None:
+    async def restore_question_attempt(self, user_id: int, quantity: int = 1) -> str | None:
         key = self.daily_taken_questions_key(user_id)
         restored = await self.client.eval("""
             local used = tonumber(redis.call('GET', KEYS[1]) or '0')
-            if used <= 0 then return 0 end
-            redis.call('DECR', KEYS[1])
+            if used < tonumber(ARGV[1]) then return 0 end
+            redis.call('DECRBY', KEYS[1], ARGV[1])
             return 1
-        """, 1, key)
+        """, 1, key, quantity)
         return key if restored else None
 
-    async def reverse_question_attempt_restore(self, key: str):
+    async def reverse_question_attempt_restore(self, key: str, quantity: int = 1):
         await self.client.eval("""
             if redis.call('EXISTS', KEYS[1]) == 1 then
-                redis.call('INCR', KEYS[1])
+                redis.call('INCRBY', KEYS[1], ARGV[1])
             end
-        """, 1, key)
+        """, 1, key, quantity)
 
     async def accrue_reward(self, key: str, contribution: int, threshold: int) -> int:
         payout = await self.client.eval(

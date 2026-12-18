@@ -35,19 +35,27 @@ class QuestionAnswer(BaseAPIValidate):
     body: str
     is_correct: bool | None = None
 
+class RatingInfo(BaseAPIValidate):
+    value: float
+    deviation: float
+    volatility: float
+
 class Question(QustionBase):
     question_id: int
     answers: list[QuestionAnswer]
+    rating: RatingInfo | None = None
 
 class QuestionSummary(QustionBase):
     question_id: int
     total_answers: int
+    rating: RatingInfo | None = None
 
 class AnswerQuestionAnswer(AnswerBody):
     answer_id: int
     is_correct: bool
     question: Question
-    activity_points: int = 0 
+    activity_points: int = 0
+    player_rating: RatingInfo | None = None
 
 class AnswerQuestion(AnswerBody):
     question: Question
@@ -86,6 +94,7 @@ class UserQuestionStatistics(BaseAPIValidate):
 
 class AnswerUserQuestionStatistics(AnswerBody):
     statistics: UserQuestionStatistics
+    rating: RatingInfo | None = None
 
 class AnswerQuestionLimit(AnswerBaseBody):
     used: int = 0

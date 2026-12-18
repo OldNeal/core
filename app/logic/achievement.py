@@ -94,6 +94,8 @@ class AchievementLogic(BaseLogic):
         if not awarded:
             return awarded
         definitions = {entry.code: entry for entry in ACHIEVEMENT_CATALOG}
+        if any(code.rpartition('_')[0] in ('world_first_zero', 'world_first_ga') and code.rpartition('_')[2].isdecimal() for code in awarded):
+            definitions.update({entry.code: entry for entry in await self._definitions()})
         for code in sorted(awarded):
             entry = definitions.get(code)
             if entry is None:
@@ -102,8 +104,16 @@ class AchievementLogic(BaseLogic):
                     entry = definitions[prefix]
             if entry is not None:
                 rewards = ((entry.resource_reward,) if entry.resource_reward else ()) + entry.additional_rewards
+                reward_lines = [f'{candidates[code]} 🏅 Очки достижений'] if candidates[code] else []
                 for reward in rewards:
                     await self.grant_resource_reward(user_id, reward.item_tag, reward.quantity)
+                    sketch = await self.dao.item_sketch.query_by_tag(reward.item_tag)
+                    reward_lines.append(f'{reward.quantity} {sketch.emodzi or "📦"} {sketch.name}')
+                user = await self.dao.user.query_by_user_id(user_id)
+                self.dao.session.info.setdefault('after_commit', []).append(partial(
+                    self.store.message.save_achievement_notification, user.tg_id, user.ds_id, user.setting,
+                    entry.name, entry.emodzi, '\n'.join(reward_lines),
+                ))
         points = sum(candidates[code] for code in awarded)
         if points:
             await self._change_points(user_id, points)
@@ -153,12 +163,7 @@ class AchievementLogic(BaseLogic):
             await self.dao.flush()
         stacks = await items._item_stacks(inventory, sketch.id)
         await items._credit_item(stacks, inventory.id, sketch.id, quantity, {})
-        self.dao.session.info.setdefault('after_commit', []).append(partial(
-            items.store.message.save_item_notification,
-            action='give', tg_id=user.tg_id, ds_id=user.ds_id, user_id=user_id,
-            item_id=sketch.id, quantity=quantity, remaining=sum(item.quantity for item in stacks),
-            settings=user.setting, item_name=sketch.name, item_emodzi=sketch.emodzi,
-        ))
+
 
     async def spend_points(self, user_id: int, points: int) -> bool:
         await self.lock_user(user_id)
