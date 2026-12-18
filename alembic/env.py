@@ -12,6 +12,7 @@ from app.db.models.main import ChatDB, DsServerDB, DsUserDB, TgChatDB, TgUserDB,
 from app.db.models.organ import MemberDB, OrganDB, OrganEventDB, WarehouseAccessDB, WarehouseDB
 from app.db.models.newspaper import NewsPaperDB, ReaderDB
 from app.db.models.player import PlayerDB
+from app.db.models.chess import ChessPlayerDB, ChessGameDB
 from app.db.models.question import QuestionDB, EruditeDB
 
 from alembic import context

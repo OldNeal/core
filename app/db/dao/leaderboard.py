@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, joinedload, lazyload, load_only
 
 from app.db.models.achievement import UserActivityDayDB
+from app.db.models.chess import ChessGameDB, ChessPlayerDB
 from app.db.models.main import DsUserDB, TgUserDB, UserDB
 from app.db.models.organ import MemberDB, OrganDB
 from app.db.models.player import PlayerDB
@@ -112,6 +113,29 @@ class LeaderboardDAO:
             .where(first_answers.c.attempt == 1)
             .group_by(first_answers.c.question_id)
             .having(total >= 20)
+        )
+
+    @staticmethod
+    def chess_scores(start: datetime, end: datetime):
+        games = (
+            select(PlayerDB.user_id.label('owner_id'), ChessGameDB.opponent_user_id.label('opponent_id'),
+                   ChessGameDB.winner, ChessGameDB.owner_is_white)
+            .select_from(ChessGameDB)
+            .join(ChessPlayerDB, ChessPlayerDB.id == ChessGameDB.chess_player_id)
+            .join(PlayerDB, PlayerDB.id == ChessPlayerDB.player_id)
+            .where(ChessGameDB.status == 'finished', ChessGameDB.opponent_user_id != PlayerDB.user_id,
+                   ChessGameDB.finished_at >= start, ChessGameDB.finished_at < end)
+            .cte('season_games')
+        )
+        players = union_all(
+            select(games.c.owner_id.label('user_id'), games.c.owner_is_white.label('is_white'), games.c.winner),
+            select(games.c.opponent_id, ~games.c.owner_is_white, games.c.winner),
+        ).subquery()
+        points = case((players.c.winner.is_(None), 0.5), (players.c.winner == players.c.is_white, 1), else_=0)
+        return (
+            select(players.c.user_id.label('entity_id'), func.sum(points).label('score'),
+                   literal(None).label('count'), func.count().label('total'))
+            .group_by(players.c.user_id)
         )
 
     async def ranked_rows(self, scores: Select, viewer, *, user_scores: bool):

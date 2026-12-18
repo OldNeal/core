@@ -4,7 +4,7 @@ from typing import Literal
 from app.validate.api.base import AnswerBaseBody, BaseAPIValidate
 
 
-LeaderboardKind = Literal['orgs', 'streak', 'authors', 'questions']
+LeaderboardKind = Literal['orgs', 'streak', 'authors', 'questions', 'chess']
 
 
 class LeaderboardEntry(BaseAPIValidate):

@@ -8,6 +8,7 @@ from app.validate.api.achievement import AnswerProfileInfo
 from app.api.endpoints.beyonder import beyonder_router
 from app.api.endpoints.wiki import wiki_router
 from app.api.endpoints.stats import stats_router
+from app.api.endpoints.chess import chess_router
 from app.api.endpoints.activity import activity_router
 from app.api.endpoints.account_link import account_link_router
 from app.api.endpoints.achievement import achievement_router
@@ -313,3 +314,4 @@ base_router.include_router(news_paper_router)
 base_router.include_router(wiki_router)
 base_router.include_router(stats_router)
 base_router.include_router(logs_router)
+base_router.include_router(chess_router)

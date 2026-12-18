@@ -30,6 +30,8 @@ class StatsLogic(ActivityLogic):
         now = datetime.now(MOSCOW)
         today = now.date()
         week_start = today - timedelta(days=today.weekday())
+        month_start = today.replace(day=1)
+        next_month = (month_start + timedelta(days=32)).replace(day=1)
         dao = self.dao.leaderboard
         start = end = None
         viewer = self.user_id
@@ -47,8 +49,11 @@ class StatsLogic(ActivityLogic):
             case 'questions':
                 scores = dao.hardest_questions()
                 viewer = None
+            case 'chess':
+                start, end = month_start, next_month - timedelta(days=1)
+                scores = dao.chess_scores(_utc_midnight(start), _utc_midnight(next_month))
 
-        rows = await dao.ranked_rows(scores, viewer, user_scores=kind in ('streak', 'authors'))
+        rows = await dao.ranked_rows(scores, viewer, user_scores=kind in ('streak', 'authors', 'chess'))
         names = await dao.names(kind, [row.entity_id for row in rows]) if rows else {}
         board = AnswerLeaderboard(entries=[], period_start=start, period_end=end)
         for row in rows:
