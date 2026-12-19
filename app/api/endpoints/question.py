@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from typing import Literal
 from app.api.chat_response import ChatResponseRoute
 from app.api.depends.user import IsAdmin, UserId
 from app.api.depends.session import get_session
@@ -10,6 +11,8 @@ from app.validate.api.question import (
     AnswerQuestion,
     AnswerQuestionAnswer,
     AnswerQuestionSearch,
+    AnswerSimilarQuestions,
+    AnswerQuestionAuthorCount,
     AnswerQuestionStatistics,
     AnswerRandomQuestion,
     AnswerUserQuestionStatistics,
@@ -87,6 +90,27 @@ async def question_search(
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).search(value, page, per_page)
+
+
+@question_router.post('/similar', response_model=AnswerSimilarQuestions)
+async def question_similar(
+    user_id: UserId,
+    value: str = Query(),
+    limit: int = Query(5, ge=1, le=100),
+    min_similarity: float = Query(0.7, ge=0, le=1),
+    backend: Literal['chat', 'jev'] = Query('chat', description='Модель для смыслового сравнения'),
+    session=Depends(get_session()),
+):
+    return await QuestionService(session, user_id=user_id).similar(value, limit, min_similarity, backend)
+
+
+@question_router.get('/author/count', response_model=AnswerQuestionAuthorCount)
+async def question_author_count(
+    user_id: UserId,
+    author_user_id: int = Query(gt=0, description='Внутренний ID автора'),
+    session=Depends(get_session()),
+):
+    return await QuestionService(session, user_id=user_id).author_count(author_user_id)
 
 
 @question_router.post('/list', response_model=AnswerAllQuestions, response_model_exclude_none=True)

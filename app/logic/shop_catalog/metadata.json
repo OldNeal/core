@@ -32,6 +32,12 @@
       "prices": {
         "activity_point": {"activity_point": 100}
       }
+    },
+    "llm_ticket": {
+      "item": "llm_ticket",
+      "prices": {
+        "chaos_coin": {"chaos_coin": 1}
+      }
     }
   }
 }

@@ -31,8 +31,14 @@ class QuestionService(BaseService):
     async def search(self, value: str, page: int | None = None, per_page: int = 5):
         return await self.logic.search(value, page, per_page)
 
+    async def similar(self, value: str, limit: int = 5, min_similarity: float = 0.7, backend: str = 'chat'):
+        return await self.logic.similar(value, limit, min_similarity, backend)
+
     async def list(self, page: int | None = None, per_page: int = 5):
         return await self.logic.list(page, per_page)
+
+    async def author_count(self, author_user_id: int):
+        return await self.logic.author_count(author_user_id)
 
     async def random_question(
         self,

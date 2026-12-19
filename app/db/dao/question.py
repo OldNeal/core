@@ -36,6 +36,13 @@ class QuestionDAO(BaseDAO[QuestionDB]):
         )
         return await self.paginate(query, page, per_page)
 
+    async def visible_question_texts(self):
+        query = select(self.model.id, self.model.body).where(
+            self.model.is_hidden.is_(False),
+            self.model.is_deleted.is_(False),
+        )
+        return (await self.session.execute(query)).all()
+
     async def find_all_paginated(self, filters: dict | None = None, page: int | None = None, per_page: int = 5):
         query = self._questions_query().where(
             self.model.is_hidden.is_(False),
@@ -54,6 +61,15 @@ class QuestionDAO(BaseDAO[QuestionDB]):
             )
         )
         return await self.paginate(query, page, per_page)
+
+    async def count_created_by_user(self, user_id: int):
+        query = (
+            select(func.count(self.model.id))
+            .join(EruditeDB, self.model.author_id == EruditeDB.id)
+            .join(PlayerDB, EruditeDB.player_id == PlayerDB.id)
+            .where(PlayerDB.user_id == user_id)
+        )
+        return await self.session.scalar(query) or 0
 
     async def find_random(self):
         query = self._questions_query().order_by(None).order_by(func.random()).limit(1)

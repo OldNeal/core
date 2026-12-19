@@ -25,18 +25,26 @@ class ActivityStore(BaseStore):
             results = await pipe.execute()
         return results[0]
 
-    async def restore_activity_points_limit(self, user_id: int, points: int) -> int:
+    async def restore_activity_points_limit(self, user_id: int, points: int, quantity: int = 1) -> int:
         return await self.client.eval("""
             local used = tonumber(redis.call('GET', KEYS[1]) or '0')
             local capped = math.min(used, tonumber(ARGV[2]))
-            local restored = math.min(capped, tonumber(ARGV[1]))
+            if capped <= tonumber(ARGV[1]) * (tonumber(ARGV[3]) - 1) then return 0 end
+            local restored = math.min(capped, tonumber(ARGV[1]) * tonumber(ARGV[3]))
             if restored > 0 then
                 redis.call('SET', KEYS[1], capped - restored, 'XX', 'KEEPTTL')
                 redis.call('DEL', KEYS[2])
             end
             return restored
         """, 2, self.hashs.get_points(user_id), self.hashs.limit_notified(self.hashs.get_points(user_id)),
-            points, GET_ACTIVITY_POINTS_LIMIT_MESSAGE)
+            points, GET_ACTIVITY_POINTS_LIMIT_MESSAGE, quantity)
+
+    async def reverse_activity_points_restore(self, user_id: int, points: int):
+        await self.client.eval("""
+            if redis.call('EXISTS', KEYS[1]) == 1 then
+                redis.call('INCRBY', KEYS[1], ARGV[1])
+            end
+        """, 1, self.hashs.get_points(user_id), points)
 
     async def reset_all_activity_points_limits(self):
         deleted = 0

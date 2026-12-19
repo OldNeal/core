@@ -32,7 +32,11 @@ class CoreAPI(FastAPI):
         for path in schema['paths'].values():
             for method in ('get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'):
                 if method in path:
-                    path[method].pop('description', None)
+                    operation = path[method]
+                    operation.pop('description', None)
+                    if operation.get('operationId') == 'stats_leaderboard':
+                        # The request validation handler returns the documented 400 response.
+                        operation['responses'].pop('422', None)
         return schema
 
 

@@ -77,6 +77,7 @@ class UserSettingValidate(BaseAPIValidate):
     get_notify: bool
     notify_activity_points: bool = True
     notify_limits: bool = True
+    notify_achievement: bool = True
     notify_item_give: bool = True
     notify_item_take: bool = True
     notify_item_transfer: bool = True

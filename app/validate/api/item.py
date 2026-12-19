@@ -34,6 +34,7 @@ class QueryItemUse(BaseAPIValidate):
     purpose_user_id: int | None = Field(default=None, gt=0, le=MAX_STACK_QUANTITY)
     item_id: int = Field(gt=0, le=MAX_STACK_QUANTITY)
     stack_id: int = Field(gt=0, le=MAX_STACK_QUANTITY)
+    quantity: int = Field(default=1, strict=True, gt=0, le=MAX_STACK_QUANTITY)
     arguments: dict[str, JsonValue] = Field(default_factory=dict)
 
 

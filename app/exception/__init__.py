@@ -52,8 +52,13 @@ from .organ import (
 from .logs import DontLogFileException, DontHavePermissionException, DontExistCategoryException
 from .newspaper import ExistNewsPaperError, ReaderError, AlreadyReaderError, NewsPaperPermissioError, NewsPaperHasOtherReadersError
 from .setting import ParametrValidateError, ParametrExistError, RankValidateError, ChoisesValidateError
+from .llm import LLMDailyLimitException, LLMConfigurationException, LLMRequestException, LLMResponseException
 
 exceptions: list[type[BaseException]] = [
+    LLMDailyLimitException,
+    LLMConfigurationException,
+    LLMRequestException,
+    LLMResponseException,
     AccountLinkPlatformMissingError,
     AccountLinkRecipientNotFoundError,
     AccountLinkRateLimitExceededError,

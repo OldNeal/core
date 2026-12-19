@@ -6,7 +6,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.db.models.player import PlayerDB
 
-class QuestionDB(Base):
+class RatingMixin:
+    rating: Mapped[float] = mapped_column(default=1000.0, server_default='1000')
+    rating_deviation: Mapped[float] = mapped_column(default=350.0, server_default='350')
+    rating_volatility: Mapped[float] = mapped_column(default=0.06, server_default='0.06')
+
+
+class QuestionDB(RatingMixin, Base):
     body: Mapped[str]
     description: Mapped[str | None] = mapped_column(default=None)
     difficulty: Mapped[int] = mapped_column(default=5, server_default='5')
@@ -40,7 +46,7 @@ class ResultsQuestionDB(Base):
     answer_id: Mapped[int] = mapped_column(ForeignKey('AnswerQuizDB.id'))
     answer: Mapped[AnswerQuestionDB] = relationship('AnswerQuestionDB', uselist=False, lazy='joined', back_populates='results')
 
-class EruditeDB(Base):
+class EruditeDB(RatingMixin, Base):
     player_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('PlayerDB.id'))
     player: Mapped['PlayerDB'] = relationship('PlayerDB', uselist=False, lazy='select', back_populates='erudite')
     results: Mapped[list[ResultsQuestionDB]] = relationship('ResultsQuestionDB', uselist=True, lazy='select', cascade='all, delete-orphan')

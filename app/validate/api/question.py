@@ -1,10 +1,16 @@
-from pydantic import Field
+from pydantic import Field, field_validator
+from typing import Literal
 from app.validate.api.base import AnswerBaseBody, AnswerBody, BaseAPIValidate, Page
 
 class QustionBase(BaseAPIValidate):
     body: str
     description: str | None = None
     tags: list[str] = Field(default_factory=list)
+
+    @field_validator('tags', mode='before')
+    @classmethod
+    def empty_tags(cls, value):
+        return [] if value is None else value
 
 class QuestionCreate(QustionBase):
     correct_answers: list[str]
@@ -35,19 +41,27 @@ class QuestionAnswer(BaseAPIValidate):
     body: str
     is_correct: bool | None = None
 
+class RatingInfo(BaseAPIValidate):
+    value: float
+    deviation: float
+    volatility: float
+
 class Question(QustionBase):
     question_id: int
     answers: list[QuestionAnswer]
+    rating: RatingInfo | None = None
 
 class QuestionSummary(QustionBase):
     question_id: int
     total_answers: int
+    rating: RatingInfo | None = None
 
 class AnswerQuestionAnswer(AnswerBody):
     answer_id: int
     is_correct: bool
     question: Question
-    activity_points: int = 0 
+    activity_points: int = 0
+    player_rating: RatingInfo | None = None
 
 class AnswerQuestion(AnswerBody):
     question: Question
@@ -69,6 +83,21 @@ class AnswerRandomQuestion(AnswerBaseBody):
 class AnswerQuestionSearch(AnswerAllQuestions):
     search_value: str
 
+class SimilarQuestion(BaseAPIValidate):
+    question_id: int
+    body: str
+    similarity: float = Field(ge=0, le=1)
+    method: Literal['ai', 'math']
+
+class AnswerSimilarQuestions(AnswerBaseBody):
+    search_value: str
+    questions: list[SimilarQuestion]
+    ai_used: bool = False
+
+class AnswerQuestionAuthorCount(AnswerBaseBody):
+    author_user_id: int
+    count: int
+
 class QuestionAnswerStatistics(QuestionAnswer):
     count: int
 
@@ -86,6 +115,7 @@ class UserQuestionStatistics(BaseAPIValidate):
 
 class AnswerUserQuestionStatistics(AnswerBody):
     statistics: UserQuestionStatistics
+    rating: RatingInfo | None = None
 
 class AnswerQuestionLimit(AnswerBaseBody):
     used: int = 0

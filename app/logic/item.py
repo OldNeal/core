@@ -225,7 +225,7 @@ class ItemLogic(BaseLogic):
         action = query.action
         if action is None:
             action = next(
-                (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'send_notification')
+                (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'restore_llm_limit', 'send_notification')
                  if tag in sketch.actions),
                 None,
             )
@@ -237,16 +237,18 @@ class ItemLogic(BaseLogic):
             points = metadata.get('points')
             if type(points) is not int or points <= 0:
                 raise ItemUseUnavailableException()
-            return await self._eat(sketch, query.stack_id, points)
+            return await self._eat(sketch, query.stack_id, points, query.quantity)
         if handler == 'restore_question_limit':
-            return await self._restore_question_limit(sketch, query.stack_id)
+            return await self._restore_question_limit(sketch, query.stack_id, query.quantity)
+        if handler == 'restore_llm_limit':
+            return await self._restore_llm_limit(sketch, query.stack_id, query.quantity)
         if handler == 'send_notification':
             if query.purpose_user_id is None:
                 raise ParametrValidationException(message='Укажите получателя письма в purpose_user_id')
-            return await self._transfer(query.item_id, 1, use=query, sketch=sketch)
+            return await self._transfer(query.item_id, query.quantity, use=query, sketch=sketch)
         raise ItemUseUnavailableException()
 
-    async def _consume_self(self, sketch: ItemSketchDB, stack_id: int):
+    async def _consume_self(self, sketch: ItemSketchDB, stack_id: int, quantity: int):
         if self.purpose_user_id != self.user_id:
             raise ItemUseUnavailableException(message='Предмет можно использовать только на себе')
         if not await self.dao.user.lock_inventories(self.user_id):
@@ -256,26 +258,37 @@ class ItemLogic(BaseLogic):
         stack = next((stack for stack in stacks if stack.id == stack_id), None)
         if stack is None:
             raise ItemDontFindException()
-        remaining = sum(item.quantity for item in stacks) - 1
-        await self._take_items([stack], 1)
+        remaining = sum(item.quantity for item in stacks) - quantity
+        await self._take_items([stack], quantity)
         await self.dao.flush()
         body = self.return_query_body(user)
         return AnswerItemChange(user=body, purpose=body, item=self.item_info(sketch, remaining))
 
-    async def _eat(self, sketch: ItemSketchDB, stack_id: int, points: int):
-        result = await self._consume_self(sketch, stack_id)
-        restored = await self.store.activity.restore_activity_points_limit(self.user_id, points)
+    async def _eat(self, sketch: ItemSketchDB, stack_id: int, points: int, quantity: int):
+        result = await self._consume_self(sketch, stack_id, quantity)
+        restored = await self.store.activity.restore_activity_points_limit(self.user_id, points, quantity)
         if not restored:
             raise ItemUseUnavailableException(message='Лимит очков за сообщения ещё не израсходован')
+        self.dao.session.info.setdefault('after_rollback', []).append(
+            partial(self.store.activity.reverse_activity_points_restore, self.user_id, restored),
+        )
         return result
 
-    async def _restore_question_limit(self, sketch: ItemSketchDB, stack_id: int):
-        result = await self._consume_self(sketch, stack_id)
-        key = await self.store.question.restore_question_attempt(self.user_id)
+    async def _restore_llm_limit(self, sketch: ItemSketchDB, stack_id: int, quantity: int):
+        result = await self._consume_self(sketch, stack_id, quantity)
+        key = await self.store.llm_quota.grant_bonus(self.user_id, quantity)
+        self.dao.session.info.setdefault('after_rollback', []).append(
+            partial(self.store.llm_quota.reverse_bonus, key, quantity),
+        )
+        return result
+
+    async def _restore_question_limit(self, sketch: ItemSketchDB, stack_id: int, quantity: int):
+        result = await self._consume_self(sketch, stack_id, quantity)
+        key = await self.store.question.restore_question_attempt(self.user_id, quantity)
         if key is None:
             raise ItemUseUnavailableException(message='Сегодня ещё не потрачено ни одной попытки ответа')
         self.dao.session.info.setdefault('after_rollback', []).append(
-            partial(self.store.question.reverse_question_attempt_restore, key),
+            partial(self.store.question.reverse_question_attempt_restore, key, quantity),
         )
         return result
 
@@ -318,10 +331,10 @@ class ItemLogic(BaseLogic):
             stack = next((stack for stack in sender_stacks if stack.id == use.stack_id), None)
             if stack is None:
                 raise ItemDontFindException()
-            await self._take_items([stack], 1)
+            await self._take_items([stack], quantity)
             recipient_stacks = await self._item_stacks(inventory, sketch.id)
             await self._credit_item(
-                recipient_stacks, inventory.id, sketch.id, 1, {**stack.data, 'text': arguments.text},
+                recipient_stacks, inventory.id, sketch.id, quantity, {**stack.data, 'text': arguments.text},
             )
             await self.dao.flush()
             new_quantity = sum(item.quantity for item in recipient_stacks)
