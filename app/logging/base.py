@@ -90,10 +90,11 @@ class BotLog:
             (LogPaths.promocode, self.promocode_handlers),
             (LogPaths.item, self.item_handlers),
             (LogPaths.achievement, self.achievement_handlers),
+            (LogPaths.llm, self.llm_handlers),
         ):
             for level in levels:
                 name = level.name.lower()
-                if directory in (LogPaths.item, LogPaths.achievement):
+                if directory in (LogPaths.item, LogPaths.achievement, LogPaths.llm):
                     name = name.replace(' ', '-')
                 handlers.append(
                     self.file_handler(
@@ -142,6 +143,7 @@ class BotLog:
         self.promocode_handlers = self.create_levels_promocode()
         self.item_handlers = self.create_levels_item()
         self.achievement_handlers = self.create_levels_achievement()
+        self.llm_handlers = self.create_levels_llm()
         return (
             self.base_handlers
             + self.beyonder_handlers
@@ -154,7 +156,15 @@ class BotLog:
             + self.promocode_handlers
             + self.item_handlers
             + self.achievement_handlers
+            + self.llm_handlers
         )
+
+    def create_levels_llm(self):
+        return [
+            self.logger.level('LLM REQUEST', no=20, color='<cyan>', icon='🤖'),
+            self.logger.level('LLM FAILURE', no=30, color='<yellow>', icon='⚠️'),
+            self.logger.level('LLM USAGE', no=20, color='<cyan>', icon='📊'),
+        ]
 
     def create_levels_base(self):
         return [

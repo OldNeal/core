@@ -1,10 +1,16 @@
-from pydantic import Field
+from pydantic import Field, field_validator
+from typing import Literal
 from app.validate.api.base import AnswerBaseBody, AnswerBody, BaseAPIValidate, Page
 
 class QustionBase(BaseAPIValidate):
     body: str
     description: str | None = None
     tags: list[str] = Field(default_factory=list)
+
+    @field_validator('tags', mode='before')
+    @classmethod
+    def empty_tags(cls, value):
+        return [] if value is None else value
 
 class QuestionCreate(QustionBase):
     correct_answers: list[str]
@@ -76,6 +82,21 @@ class AnswerRandomQuestion(AnswerBaseBody):
 
 class AnswerQuestionSearch(AnswerAllQuestions):
     search_value: str
+
+class SimilarQuestion(BaseAPIValidate):
+    question_id: int
+    body: str
+    similarity: float = Field(ge=0, le=1)
+    method: Literal['ai', 'math']
+
+class AnswerSimilarQuestions(AnswerBaseBody):
+    search_value: str
+    questions: list[SimilarQuestion]
+    ai_used: bool = False
+
+class AnswerQuestionAuthorCount(AnswerBaseBody):
+    author_user_id: int
+    count: int
 
 class QuestionAnswerStatistics(QuestionAnswer):
     count: int

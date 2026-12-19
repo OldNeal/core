@@ -4,7 +4,7 @@ from sqlalchemy import Integer, Numeric, Select, case, cast, func, literal, sele
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, joinedload, lazyload, load_only
 
-from app.db.models.achievement import UserActivityDayDB
+from app.db.models.achievement import AchievementWalletDB, UserActivityDayDB, UserMetricsDB
 from app.db.models.main import DsUserDB, TgUserDB, UserDB
 from app.db.models.organ import MemberDB, OrganDB
 from app.db.models.player import PlayerDB
@@ -45,6 +45,15 @@ class LeaderboardDAO:
             .outerjoin(active, active.c.user_id == MemberDB.user_id)
             .group_by(MemberDB.organ_id)
             .having(total >= 5)
+        )
+
+    @staticmethod
+    def organ_members():
+        return (
+            select(MemberDB.organ_id.label('entity_id'),
+                   func.count(func.distinct(MemberDB.user_id)).label('score'),
+                   literal(None).label('count'), literal(None).label('total'))
+            .group_by(MemberDB.organ_id)
         )
 
     @staticmethod
@@ -114,6 +123,34 @@ class LeaderboardDAO:
             .having(total >= 20)
         )
 
+    @staticmethod
+    def metric_scores(kind: str):
+        metrics = UserMetricsDB
+        answers = metrics.answers_overall
+        total = func.coalesce(answers['total'].as_integer(), 0)
+        correct = func.coalesce(answers['correct'].as_integer(), 0)
+        scores = {
+            'messages': metrics.messages,
+            'message_points': metrics.message_points,
+            'answer_points': metrics.answer_points,
+            'question_author_points': metrics.question_author_points,
+            'total_points': metrics.message_points + metrics.answer_points + metrics.question_author_points,
+            'questions_created': metrics.questions_created,
+            'answers_overall.total': total,
+            'answers_overall.correct': correct,
+            'answers_overall.incorrect': total - correct,
+            'answers_overall.longest_streak': func.coalesce(answers['longest_streak'].as_integer(), 0),
+            'longest_activity_streak': metrics.longest_activity_streak,
+        }
+        if kind == 'achievement_points_earned':
+            entity_id = AchievementWalletDB.user_id
+            score = AchievementWalletDB.total_earned
+        else:
+            entity_id = metrics.user_id
+            score = scores[kind]
+        return select(entity_id.label('entity_id'), score.label('score'),
+                      literal(None).label('count'), literal(None).label('total')).where(score > 0)
+
     async def ranked_rows(self, scores: Select, viewer, *, user_scores: bool):
         if user_scores:
             candidates = scores.subquery()
@@ -142,7 +179,7 @@ class LeaderboardDAO:
         return (await self.session.execute(query)).all()
 
     async def names(self, kind: str, ids: list[int]) -> dict[int, str | None]:
-        if kind == 'orgs':
+        if kind in ('orgs', 'org_members'):
             return dict((await self.session.execute(select(OrganDB.id, OrganDB.name).where(OrganDB.id.in_(ids)))).all())
         if kind == 'questions':
             query = select(QuestionDB.id, QuestionDB.body).where(QuestionDB.id.in_(ids))

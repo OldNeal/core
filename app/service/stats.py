@@ -10,5 +10,8 @@ class StatsService(BaseService):
     async def all(self):
         return await self.logic.all()
 
+    async def global_metrics(self):
+        return await self.logic.global_metrics()
+
     async def leaderboard(self, kind: LeaderboardKind):
         return await self.logic.leaderboard(kind)

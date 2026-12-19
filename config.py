@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi.routing import APIRoute
 
 # Загружаем .env из корня проекта
-load_dotenv(Path(__file__).parent / '.env')
+load_dotenv(Path(__file__).parent / '.env.server')
 
 class Settings:
     DB_USER = os.getenv('DB_USER')
@@ -30,6 +30,33 @@ class Settings:
     REDIS_HOST = os.getenv('REDIS_HOST', '127.0.0.1')
     REDIS_PORT = int(os.getenv('REDIS_PORT', 6379))
     REDIS_PASSWORD = os.getenv('REDIS_PASSWORD')
+
+    APINEX_API_KEY = os.getenv('APINEX_API_KEY') or os.getenv('LLM_API_KEY')
+    APINEX_BASE_URL = os.getenv('APINEX_BASE_URL') or os.getenv('LLM_BASE_URL') or 'https://api.apinex.bond/v1'
+    APINEX_MODEL = os.getenv('APINEX_MODEL') or os.getenv('LLM_MODEL') or 'free/glm-5.3-flash'
+    QUESTION_JEV_MODEL = os.getenv('QUESTION_JEV_MODEL', 'jev-1.13')
+    LLM_ASK_MODEL = os.getenv('LLM_ASK_MODEL') or None
+    LLM_CHAT_MODEL = os.getenv('LLM_CHAT_MODEL') or None
+    LLM_JSON_MODEL = os.getenv('LLM_JSON_MODEL') or None
+    LLM_STREAM_MODEL = os.getenv('LLM_STREAM_MODEL') or None
+    LLM_SIMILAR_MODEL = os.getenv('LLM_SIMILAR_MODEL') or None
+    LLM_DECISION_MODEL = os.getenv('LLM_DECISION_MODEL') or 'jev-1.13'
+    LLM_PROVIDER = os.getenv('LLM_PROVIDER', 'apinex').strip().lower()
+    GROQ_API_KEY = os.getenv('GROQ_API_KEY')
+    OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
+    DEEPSEEK_API_KEY = os.getenv('DEEPSEEK_API_KEY')
+    CLOUDFLARE_API_TOKEN = os.getenv('CLOUDFLARE_API_TOKEN')
+    CLOUDFLARE_ACCOUNT_ID = os.getenv('CLOUDFLARE_ACCOUNT_ID')
+    GROQ_MODEL = os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')
+    OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-4o-mini')
+    DEEPSEEK_MODEL = os.getenv('DEEPSEEK_MODEL', 'deepseek-flash')
+    CLOUDFLARE_MODEL = os.getenv('CLOUDFLARE_MODEL', '@cf/meta/llama-3.1-8b-instruct')
+    LLM_FALLBACK_PROVIDERS = os.getenv('LLM_FALLBACK_PROVIDERS', 'apinex,groq,openai,cloudflare,deepseek')
+    APINEX_MODELS = os.getenv('APINEX_MODELS', '')
+    GROQ_MODELS = os.getenv('GROQ_MODELS', '')
+    OPENAI_MODELS = os.getenv('OPENAI_MODELS', '')
+    DEEPSEEK_MODELS = os.getenv('DEEPSEEK_MODELS', '')
+    CLOUDFLARE_MODELS = os.getenv('CLOUDFLARE_MODELS', '')
 
     TELEGRAM_NOTIFICATIONS_ENABLED = os.getenv('telegram_notifications_enabled', 'true').strip().lower() in {'t', 'true', '1'}
     TELEGRAM_NOTIFY_ACTIVITY_POINTS = os.getenv('telegram_notify_activity_points', 'true').strip().lower() in {'t', 'true', '1'}
@@ -81,4 +108,3 @@ def use_route_names_as_operation_ids(app) -> None:
     for route in app.routes:
         if isinstance(route, APIRoute):
             route.operation_id = route.name
-

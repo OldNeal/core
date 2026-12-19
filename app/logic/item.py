@@ -225,7 +225,7 @@ class ItemLogic(BaseLogic):
         action = query.action
         if action is None:
             action = next(
-                (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'send_notification')
+                (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'restore_llm_limit', 'send_notification')
                  if tag in sketch.actions),
                 None,
             )
@@ -240,6 +240,8 @@ class ItemLogic(BaseLogic):
             return await self._eat(sketch, query.stack_id, points, query.quantity)
         if handler == 'restore_question_limit':
             return await self._restore_question_limit(sketch, query.stack_id, query.quantity)
+        if handler == 'restore_llm_limit':
+            return await self._restore_llm_limit(sketch, query.stack_id, query.quantity)
         if handler == 'send_notification':
             if query.purpose_user_id is None:
                 raise ParametrValidationException(message='Укажите получателя письма в purpose_user_id')
@@ -269,6 +271,14 @@ class ItemLogic(BaseLogic):
             raise ItemUseUnavailableException(message='Лимит очков за сообщения ещё не израсходован')
         self.dao.session.info.setdefault('after_rollback', []).append(
             partial(self.store.activity.reverse_activity_points_restore, self.user_id, restored),
+        )
+        return result
+
+    async def _restore_llm_limit(self, sketch: ItemSketchDB, stack_id: int, quantity: int):
+        result = await self._consume_self(sketch, stack_id, quantity)
+        key = await self.store.llm_quota.grant_bonus(self.user_id, quantity)
+        self.dao.session.info.setdefault('after_rollback', []).append(
+            partial(self.store.llm_quota.reverse_bonus, key, quantity),
         )
         return result
 

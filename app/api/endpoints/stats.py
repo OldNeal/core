@@ -3,9 +3,14 @@ from app.api.depends.session import get_session
 from app.api.depends.user import OptionalUserId
 from app.service.stats import StatsService
 from app.validate.api.exception import BaseExceptionResponse
-from app.validate.api.stats import AnswerAllStats, AnswerLeaderboard, LeaderboardKind
+from app.validate.api.stats import AnswerAllStats, AnswerGlobalMetrics, AnswerLeaderboard, LeaderboardKind
 
 stats_router = APIRouter(prefix='/stats', tags=['stats'])
+
+
+@stats_router.get('/metrics', response_model=AnswerGlobalMetrics)
+async def stats_metrics(session=Depends(get_session(commit=False))) -> AnswerGlobalMetrics:
+    return await StatsService(session).global_metrics()
 
 @stats_router.get('/all', response_model=AnswerAllStats)
 async def stats_all(              

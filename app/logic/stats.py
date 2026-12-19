@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from app.db.dao.leaderboard import LEADERBOARD_SIZE
 from app.logic.achievement import MOSCOW
 from app.logic.activity import ActivityLogic
-from app.validate.api.stats import AnswerAllStats, AnswerLeaderboard, LeaderboardEntry, LeaderboardKind
+from app.validate.api.stats import AnswerAllStats, AnswerGlobalMetrics, AnswerLeaderboard, LeaderboardEntry, LeaderboardKind
 
 
 def _utc_midnight(day: date) -> datetime:
@@ -11,11 +11,15 @@ def _utc_midnight(day: date) -> datetime:
 
 
 class StatsLogic(ActivityLogic):
+    async def global_metrics(self) -> AnswerGlobalMetrics:
+        return AnswerGlobalMetrics(**await self.dao.user_metrics.global_stats())
+
     async def all(self):
         activity_point_sketch = await self._activity_point_sketch()
         return AnswerAllStats(
             users=await self.dao.user.count(),
             tg_users=await self.dao.tguser.count(),
+            ds_users=await self.dao.ds_user.count(),
             beyonders=await self.dao.beyonder.count(),
             members=await self.dao.member.count(),
             organs=await self.dao.organ.count(),
@@ -23,7 +27,7 @@ class StatsLogic(ActivityLogic):
             gas=await self.dao.greatancient.count(),
             news_papers=await self.dao.news_paper.count(),
             questions=await self.dao.question.count(),
-            activity_points_all_time=activity_point_sketch.all_counts_all_time
+            activity_points_all_time=activity_point_sketch.all_counts_all_time,
         )
 
     async def leaderboard(self, kind: LeaderboardKind) -> AnswerLeaderboard:
@@ -39,6 +43,9 @@ class StatsLogic(ActivityLogic):
                 start, end = week_start, week_start + timedelta(days=6)
                 scores = dao.organ_activity(start, today)
                 viewer = dao.viewer_organ(self.user_id) if self.user_id is not None else None
+            case 'org_members':
+                scores = dao.organ_members()
+                viewer = dao.viewer_organ(self.user_id) if self.user_id is not None else None
             case 'streak':
                 scores = dao.activity_streaks(today)
             case 'authors':
@@ -47,8 +54,10 @@ class StatsLogic(ActivityLogic):
             case 'questions':
                 scores = dao.hardest_questions()
                 viewer = None
+            case _:
+                scores = dao.metric_scores(kind)
 
-        rows = await dao.ranked_rows(scores, viewer, user_scores=kind in ('streak', 'authors'))
+        rows = await dao.ranked_rows(scores, viewer, user_scores=kind not in ('orgs', 'org_members', 'questions'))
         names = await dao.names(kind, [row.entity_id for row in rows]) if rows else {}
         board = AnswerLeaderboard(entries=[], period_start=start, period_end=end)
         for row in rows:

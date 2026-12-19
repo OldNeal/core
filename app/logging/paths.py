@@ -13,6 +13,7 @@ class LogPaths:
     activtiy = logs / PurePath('activtiy/')
     item = logs / PurePath('item/')
     achievement = logs / PurePath('achievement/')
+    llm = logs / PurePath('llm/')
 
     categories = {
         'logs': logs,
@@ -27,6 +28,7 @@ class LogPaths:
         'activtiy':activtiy,
         'item': item,
         'achievement': achievement,
+        'llm': llm,
     }
 
     @classmethod

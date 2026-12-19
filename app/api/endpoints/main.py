@@ -17,6 +17,7 @@ from app.api.endpoints.player import player_router
 from app.api.endpoints.item import item_router
 from app.api.endpoints.shop import shop_router
 from app.api.endpoints.logs import logs_router
+from app.api.endpoints.llm import llm_router
 from app.api.endpoints.promocode import promocode_router
 from app.service.main import MainService
 from app.api.chat_response import ChatResponseRoute
@@ -313,3 +314,4 @@ base_router.include_router(news_paper_router)
 base_router.include_router(wiki_router)
 base_router.include_router(stats_router)
 base_router.include_router(logs_router)
+base_router.include_router(llm_router)
