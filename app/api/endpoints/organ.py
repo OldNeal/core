@@ -10,7 +10,7 @@ from app.api.depends.session import get_session
 from app.api.depends.user import UserId
 from app.exception import get_exception_codes
 from app.exception.base import PageDontFindError
-from app.exception.item import ItemDontFindException, ItemQuantityException
+from app.exception.item import ItemDontFindException, ItemQuantityException, ItemTransferUnavailableException
 from app.exception.organ import (
     OrganWarehousesNotEmptyError,
     WarehouseNotEmptyError,
@@ -395,7 +395,7 @@ async def warehouse_create(user_id: UserId, session: WriteSessionBeforeResponse,
     '/transfer',
     responses={
         error.status_code: {'description': error.default_message, 'model': error.model_response}
-        for error in (ItemDontFindException, ItemQuantityException)
+        for error in (ItemDontFindException, ItemQuantityException, ItemTransferUnavailableException)
     },
 )
 async def warehouse_transfer(

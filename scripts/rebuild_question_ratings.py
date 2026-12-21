@@ -11,6 +11,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.db.base import async_session_maker
 from app.db.models.question import AnswerQuestionDB, EruditeDB, QuestionDB, ResultsQuestionDB
+from app.db.models.main import UserDB  # noqa: F401 — imports the full model graph, including PlayerDB.
 from app.logic.glicko2 import Rating, update_rating
 
 

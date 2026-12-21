@@ -54,10 +54,12 @@ class StatsLogic(ActivityLogic):
             case 'questions':
                 scores = dao.hardest_questions()
                 viewer = None
+            case 'quiz_rating':
+                scores = dao.player_ratings()
             case _:
                 scores = dao.metric_scores(kind)
 
-        rows = await dao.ranked_rows(scores, viewer, user_scores=kind not in ('orgs', 'org_members', 'questions'))
+        rows = await dao.ranked_rows(scores, viewer)
         names = await dao.names(kind, [row.entity_id for row in rows]) if rows else {}
         board = AnswerLeaderboard(entries=[], period_start=start, period_end=end)
         for row in rows:

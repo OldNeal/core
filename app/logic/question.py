@@ -24,6 +24,7 @@ from app.validate.api.question import (
     AnswerQuestionAnswer,
     AnswerQuestionSearch,
     AnswerSimilarQuestions,
+    AnswerQuestionAuthor,
     AnswerQuestionAuthorCount,
     AnswerQuestionStatistics,
     AnswerRandomQuestion,
@@ -466,6 +467,13 @@ class QuestionLogic(ActivityLogic):
             page=self.pagination(page, per_page, count),
             count=count,
         )
+
+    async def author(self, question_id: int):
+        self.check_permission()
+        question = await self.check_question(question_id)
+        player = await question.author.awaitable_attrs.player
+        user = await self.get_user(player.user_id)
+        return AnswerQuestionAuthor(author_user_id=user.id, author_tg_id=user.tg_id)
 
     async def author_count(self, author_user_id: int):
         return AnswerQuestionAuthorCount(

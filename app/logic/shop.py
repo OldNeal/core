@@ -119,6 +119,7 @@ class ShopLogic(ItemLogic):
         return ShopOffer(
             code=code,
             item=self.item_info(sketches[offer.item]),
+            parameters=offer.parameters,
             prices={
                 name: [self.item_info(sketches[tag], amount) for tag, amount in price.items()]
                 for name, price in offer.prices.items()
@@ -161,6 +162,8 @@ class ShopLogic(ItemLogic):
         if not await self.dao.user.lock_inventories(self.user_id):
             raise UserDontFind()
         offer = self.select_offer(await load_catalog(), code)
+        if query.quantity > 1 and not offer.parameters.allow_multiple:
+            raise ShopPurchaseRejected(reason='multiple_purchase_disabled')
         user = await self.buyer()
         sketches = await self.sketches([offer])
         if query.price not in offer.prices:

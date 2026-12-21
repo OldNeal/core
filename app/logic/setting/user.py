@@ -11,6 +11,13 @@ NOTIFY_PLATFORMS = {
     'discord': 'Discord',
     'both': 'Telegram и Discord',
 }
+NOTIFY_BATCH_INTERVALS = {
+    'off': 'Отдельными сообщениями',
+    '5': 'Каждые 5 минут',
+    '15': 'Каждые 15 минут',
+    '30': 'Каждые 30 минут',
+    '60': 'Каждый час',
+}
 NOTIFY_TYPES = {
     'ephemeral_message':'Эфимерное сообщение',
     'private_chat':'В личный чат с ботом'
@@ -30,6 +37,7 @@ class UserSetting(BaseSetting):
     notify_organ: bool = Field(default=True, json_schema_extra={'group': 'notifications'})
     block_account_link_codes: bool = Field(default=False, json_schema_extra={'group': 'main'})
     notify_platform: str = Field(default='auto', json_schema_extra={'group': 'notifications', 'choises': NOTIFY_PLATFORMS})
+    notify_batch_interval: str = Field(default='off', json_schema_extra={'group': 'notifications', 'choises': NOTIFY_BATCH_INTERVALS})
     notify_type: str = Field(default=list(NOTIFY_TYPES)[0], json_schema_extra={'group': 'notifications', 'choises':NOTIFY_TYPES})
     use_telegram_features: bool = Field(default=True, json_schema_extra={'group': 'main'})
     use_ephemeral_message: bool = Field(default=True, json_schema_extra={'group': 'main'})
@@ -74,6 +82,14 @@ class UserSetting(BaseSetting):
         value = cls._validate_str(value, info).lower()
         if value not in NOTIFY_PLATFORMS.keys():
             raise ChoisesValidateError(choises=NOTIFY_PLATFORMS.keys())
+        return value
+
+    @field_validator('notify_batch_interval', mode='before')
+    @classmethod
+    def _validate_notify_batch_interval(cls, value, info: ValidationInfo):
+        value = cls._validate_str(value, info)
+        if value not in NOTIFY_BATCH_INTERVALS:
+            raise ChoisesValidateError(choises=NOTIFY_BATCH_INTERVALS.keys())
         return value
 
     @field_validator('notify_type', mode='before')

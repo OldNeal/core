@@ -14,12 +14,23 @@ from run import app
 
 
 class ShopTests(unittest.IsolatedAsyncioTestCase):
+    async def test_offer_can_disable_multiple_purchase(self):
+        offer = Offer(item='reward', prices={'free': {}}, parameters={'allow_multiple': False})
+        logic = ShopLogic(AsyncSession(), user_id=1)
+        logic.dao.user.lock_inventories = AsyncMock(return_value=True)
+        with patch('app.logic.shop.load_catalog', AsyncMock(return_value={'sample': offer})):
+            from app.exception.shop import ShopPurchaseRejected
+            from app.validate.api.shop import ShopBuy
+            with self.assertRaises(ShopPurchaseRejected) as error:
+                await logic.buy('sample', ShopBuy(price='free', quantity=2))
+            self.assertEqual(error.exception.kwargs['reason'], 'multiple_purchase_disabled')
+
     async def test_purchase_rejection_releases_database_changes_and_commit_failure_releases_stock(self):
         catalog = {'sample': Offer(item='reward', prices={'trade': {'a': 2, 'b': 1}}, stock=5)}
         sketches = {
             tag: SimpleNamespace(
                 id=index, tag=tag, name=tag, hash=tag, description=None, emodzi=None,
-                custom_emodzi_id=None, data={}, actions={},
+                custom_emodzi_id=None, data={}, actions={}, parameters={},
             )
             for index, tag in enumerate(('reward', 'a', 'b'), start=1)
         }

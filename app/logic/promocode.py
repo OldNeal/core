@@ -7,7 +7,7 @@ from app.db.models.promocode import PromoCodeDB, PromoCodeItemDB, PromoCodeRedem
 from app.logic.item import ItemLogic
 from app.logic.base import BaseLogic
 from app.exception.base import PermissionException, UserDontFind
-from app.exception.item import ItemDontFindException
+from app.exception.item import ItemDontFindException, ItemTransferUnavailableException
 from app.exception.promocode import (
     PromoCodeDontFindException, PromoCodeAlreadyExistsException, PromoCodeFundingException,
     PromoCodeTotalLimitException, PromoCodeUserLimitException, PromoCodeCooldownException,
@@ -20,6 +20,12 @@ from app.validate.api.promocode import (
 
 
 class PromoCodeLogic(BaseLogic):
+    @staticmethod
+    def _check_reward(sketch):
+        parameters = ItemLogic.parameters(sketch)
+        if not (parameters.transferable and parameters.promocode_allowed):
+            raise ItemTransferUnavailableException(message='Этот предмет нельзя выдавать через промокоды')
+
     async def exists(self, code: str) -> AnswerPromoCodeExists:
         return AnswerPromoCodeExists(exists=await self.dao.promo_code.exists_by_code(code))
 
@@ -62,6 +68,7 @@ class PromoCodeLogic(BaseLogic):
                 )
                 if item is None:
                     raise ItemDontFindException()
+                self._check_reward(await self.dao.item_sketch.query_by_id(item.sketch_id))
                 reserved = reward.quantity * query.total_activation_limit
                 if reserved > 2147483647:
                     raise PromoCodeSettingsException(message='Слишком большое количество предметов')
@@ -146,6 +153,7 @@ class PromoCodeLogic(BaseLogic):
                 inventory.id, reward.sketch_id, reward.data,
             )
             if difference > 0:
+                self._check_reward(reward.sketch)
                 await item_logic._take_items(stacks, quantity)
             else:
                 await item_logic._credit_item(
@@ -175,6 +183,7 @@ class PromoCodeLogic(BaseLogic):
                 self.dao.session.add(inventory)
                 await self.dao.session.flush()
             for reward in promo.items:
+                self._check_reward(reward.sketch)
                 item = await self.dao.promo_code.query_reward_stack_for_update(
                     inventory.id, reward.sketch_id, reward.data,
                 )

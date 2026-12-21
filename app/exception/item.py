@@ -19,3 +19,8 @@ class ItemSelfTransferException(BaseException):
 class ItemUseUnavailableException(BaseException):
     default_message = 'Предмет нельзя использовать'
     status_code = 400
+
+
+class ItemTransferUnavailableException(BaseException):
+    default_message = 'Этот предмет нельзя передавать'
+    status_code = 403

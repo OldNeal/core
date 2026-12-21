@@ -1,6 +1,7 @@
 import json
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
+from time import time
 from uuid import uuid4
 
 from app.redis.base import BaseHashs, BaseStore
@@ -242,6 +243,15 @@ class MessageStore(BaseStore):
 
     @staticmethod
     def _deliveries(key, tg_id, ds_id, settings, payload) -> dict[str, dict[str, str | int]]:
+        interval = settings.get('notify_batch_interval', 'off')
+        if interval in {'5', '15', '30', '60'} and not key.endswith((':invite', ':application_created')):
+            seconds = int(interval) * 60
+            now = time()
+            payload = {
+                **payload,
+                'queued_at': int(now * 1000),
+                'batch_due_at': (int(now) // seconds + 1) * seconds,
+            }
         platform = settings.get('notify_platform', 'auto')
         telegram_key = f'{key}:{uuid4().hex}'
         send_discord = platform in {'discord', 'both'} or (platform == 'auto' and ds_id is not None)

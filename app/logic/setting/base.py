@@ -1,6 +1,7 @@
 import re
 from typing import ClassVar
 
+import emoji
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from app.setting_metadata import SETTING_METADATA as _SETTING_METADATA
@@ -291,7 +292,7 @@ class BaseSetting(BaseLogicValidate):
                     parametr_type='списком без повторяющихся элементов',
                 )
 
-        if value_type == 'str-int' and (
+        if value_type == 'str-int' and value is not None and (
             not isinstance(value, str) or re.fullmatch(r'[0-9]+', value) is None
         ):
             raise ParametrValidateError(
@@ -348,6 +349,12 @@ class BaseSetting(BaseLogicValidate):
 
     def update(self, data: dict):
         self.check_tag(data)
+        if self.type in {'user', 'organ', 'news_paper'} and 'emodzi' in data:
+            value = data['emodzi']
+            if value is not None and (not isinstance(value, str) or not emoji.is_emoji(value)):
+                raise ParametrValidateError(
+                    parametr_tag='emodzi', value=value, parametr_type='одним эмодзи',
+                )
         current_values = {
             name: getattr(self, name)
             for name in self._all_fields()

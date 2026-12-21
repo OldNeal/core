@@ -1,7 +1,9 @@
 from datetime import datetime
 
+from pydantic import Field
+
 from app.validate.api.item import ItemInfo
-from app.validate.logic.shop import Code, Quantity, ShopModel
+from app.validate.logic.shop import Code, OfferParameters, Quantity, ShopModel
 
 
 class ShopBuy(ShopModel):
@@ -19,6 +21,7 @@ class ShopOffer(ShopModel):
     code: Code
     item: ItemInfo
     prices: dict[Code, list[ItemInfo]]
+    parameters: OfferParameters = Field(default_factory=OfferParameters)
     availability: ShopAvailability
 
 

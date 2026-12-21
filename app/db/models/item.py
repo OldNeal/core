@@ -15,6 +15,7 @@ class ItemSketchDB(Base):
     custom_emodzi_id: Mapped[str | None] = mapped_column(default=None)
     data: Mapped[dict] = mapped_column(JSON, default={})
     actions: Mapped[dict] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
+    parameters: Mapped[dict] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
     items: Mapped[list['ItemDB']] = relationship(
         'ItemDB',
         uselist=True,

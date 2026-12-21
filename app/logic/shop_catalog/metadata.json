@@ -2,6 +2,7 @@
   "offers": {
     "daily_apple": {
       "item": "apple",
+      "parameters": {"allow_multiple": false},
       "prices": {
         "free": {}
       },

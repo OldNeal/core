@@ -30,10 +30,15 @@ class PeriodLimit(ShopModel):
     seconds: Annotated[int, Field(strict=True, gt=0, le=315360000)] | None = None
 
 
+class OfferParameters(ShopModel):
+    allow_multiple: bool = Field(default=True, strict=True)
+
+
 class Offer(ShopModel):
     item: Annotated[str, Field(min_length=1)]
     prices: Annotated[dict[Code, dict[str, Quantity]], Field(min_length=1)]
     conditions: Conditions = Field(default_factory=Conditions)
+    parameters: OfferParameters = Field(default_factory=OfferParameters)
     stock: Limit | None = None
     per_user: Limit | None = None
     periods: dict[Period, PeriodLimit] = Field(default_factory=dict)

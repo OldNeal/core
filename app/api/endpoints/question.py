@@ -12,6 +12,7 @@ from app.validate.api.question import (
     AnswerQuestionAnswer,
     AnswerQuestionSearch,
     AnswerSimilarQuestions,
+    AnswerQuestionAuthor,
     AnswerQuestionAuthorCount,
     AnswerQuestionStatistics,
     AnswerRandomQuestion,
@@ -102,6 +103,16 @@ async def question_similar(
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).similar(value, limit, min_similarity, backend)
+
+
+@question_router.get('/author', response_model=AnswerQuestionAuthor)
+async def question_author(
+    user_id: UserId,
+    question_id: int = Query(gt=0),
+    is_admin: IsAdmin = False,
+    session=Depends(get_session()),
+):
+    return await QuestionService(session, user_id=user_id, is_admin=is_admin).author(question_id)
 
 
 @question_router.get('/author/count', response_model=AnswerQuestionAuthorCount)

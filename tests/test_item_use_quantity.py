@@ -6,12 +6,66 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.depends.session import run_transaction_callbacks
-from app.exception.item import ItemQuantityException, ItemUseUnavailableException
+from app.exception.item import ItemQuantityException, ItemTransferUnavailableException, ItemUseUnavailableException
 from app.logic.item import ItemLogic
-from app.validate.api.item import QueryItemUse
+from app.logic.organ import WarehouseLogic
+from app.logic.promocode import PromoCodeLogic
+from app.validate.api.item import ItemParameters, QueryItemUse
+from app.validate.api.organ import WarehouseTransfer
 
 
 class ItemUseQuantityTests(unittest.IsolatedAsyncioTestCase):
+    def test_parameters_default_to_allowed(self):
+        self.assertEqual(ItemParameters().model_dump(), {
+            'transferable': True, 'usable': True,
+            'warehouse_deposit_allowed': True, 'promocode_allowed': True,
+        })
+
+    async def test_disabled_item_use(self):
+        logic = ItemLogic(AsyncSession(), user_id=1)
+        sketch = SimpleNamespace(parameters={'usable': False}, actions={'restore_llm_limit': {}})
+        logic.dao = SimpleNamespace(item_sketch=SimpleNamespace(query_by_id=AsyncMock(return_value=sketch)))
+        logic._restore_llm_limit = AsyncMock()
+        with self.assertRaises(ItemUseUnavailableException):
+            await logic.use(QueryItemUse(item_id=1, stack_id=2))
+        logic._restore_llm_limit.assert_not_awaited()
+
+    async def test_disabled_transfer_including_letter(self):
+        logic = ItemLogic(AsyncSession(), user_id=1, purpose_user_id=2)
+        sketch = SimpleNamespace(parameters={'transferable': False})
+        logic.dao = SimpleNamespace(
+            user=SimpleNamespace(lock_inventories=AsyncMock(return_value=True)),
+            item_sketch=SimpleNamespace(query_by_id=AsyncMock(return_value=sketch)),
+        )
+        logic.get_user = AsyncMock()
+        logic.move_stacks = AsyncMock()
+        with self.assertRaises(ItemTransferUnavailableException):
+            await logic.transfer(1, 1)
+        with self.assertRaises(ItemTransferUnavailableException):
+            await logic._transfer(1, 1, use=QueryItemUse(item_id=1, stack_id=2), sketch=sketch)
+        logic.move_stacks.assert_not_awaited()
+
+    def test_promocode_reward_restrictions(self):
+        for parameters in ({'transferable': False}, {'promocode_allowed': False}):
+            with self.assertRaises(ItemTransferUnavailableException):
+                PromoCodeLogic._check_reward(SimpleNamespace(parameters=parameters))
+        PromoCodeLogic._check_reward(SimpleNamespace(parameters={}))
+
+    async def test_disabled_warehouse_deposit(self):
+        logic = WarehouseLogic(AsyncSession(), user_id=1)
+        sketch = SimpleNamespace(parameters={'warehouse_deposit_allowed': False})
+        logic.dao = SimpleNamespace(
+            user=SimpleNamespace(lock_inventories=AsyncMock(return_value=True)),
+            item_sketch=SimpleNamespace(query_by_id=AsyncMock(return_value=sketch)),
+        )
+        logic._member = AsyncMock()
+        logic._warehouse = AsyncMock()
+        logic._info = AsyncMock(return_value=SimpleNamespace(permissions=SimpleNamespace(deposit=True)))
+        logic._inventory = AsyncMock()
+        with self.assertRaises(ItemTransferUnavailableException):
+            await logic.transfer(WarehouseTransfer(item_id=1, target_warehouse_id=2))
+        logic._inventory.assert_not_awaited()
+
     def test_quantity_validation_and_default(self):
         self.assertEqual(QueryItemUse(item_id=1, stack_id=2).quantity, 1)
         for quantity in (0, -1, True, 1.5):

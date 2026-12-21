@@ -98,30 +98,17 @@ class LeaderboardDAO:
 
     @staticmethod
     def hardest_questions():
-        question = AnswerQuestionDB.question_id
-        first_answers = (
-            select(question, AnswerQuestionDB.is_correct, func.row_number().over(
-                partition_by=(question, PlayerDB.user_id),
-                order_by=(ResultsQuestionDB.created_at, ResultsQuestionDB.id),
-            ).label('attempt'))
-            .select_from(ResultsQuestionDB)
-            .join(AnswerQuestionDB, AnswerQuestionDB.id == ResultsQuestionDB.answer_id)
-            .join(QuestionDB, QuestionDB.id == question)
-            .join(EruditeDB, EruditeDB.id == ResultsQuestionDB.erudite_id)
-            .join(PlayerDB, PlayerDB.id == EruditeDB.player_id)
-            .where(QuestionDB.is_hidden.is_(False), QuestionDB.is_deleted.is_(False),
-                   ResultsQuestionDB.erudite_id != QuestionDB.author_id)
-            .subquery()
-        )
-        total = func.count()
-        wrong = total.filter(first_answers.c.is_correct.is_(False))
         return (
-            select(first_answers.c.question_id.label('entity_id'), (100 * cast(wrong, Numeric) / total).label('score'),
-                   wrong.label('count'), total.label('total'))
-            .where(first_answers.c.attempt == 1)
-            .group_by(first_answers.c.question_id)
-            .having(total >= 20)
+            select(QuestionDB.id.label('entity_id'), QuestionDB.rating.label('score'),
+                   literal(None).label('count'), literal(None).label('total'))
+            .where(QuestionDB.is_hidden.is_(False), QuestionDB.is_deleted.is_(False))
         )
+
+    @staticmethod
+    def player_ratings():
+        return (select(PlayerDB.user_id.label('entity_id'), EruditeDB.rating.label('score'),
+                       literal(None).label('count'), literal(None).label('total'))
+                .join(PlayerDB, PlayerDB.id == EruditeDB.player_id))
 
     @staticmethod
     def metric_scores(kind: str):
@@ -151,14 +138,7 @@ class LeaderboardDAO:
         return select(entity_id.label('entity_id'), score.label('score'),
                       literal(None).label('count'), literal(None).label('total')).where(score > 0)
 
-    async def ranked_rows(self, scores: Select, viewer, *, user_scores: bool):
-        if user_scores:
-            candidates = scores.subquery()
-            scores = (
-                select(*candidates.c)
-                .join(UserDB, UserDB.id == candidates.c.entity_id)
-                .where(UserDB._setting['hidden_top'].as_boolean().is_not(True))
-            )
+    async def ranked_rows(self, scores: Select, viewer):
         scores = scores.cte('scores')
         score_order = scores.c.score.desc()
         ranked = select(
@@ -190,4 +170,7 @@ class LeaderboardDAO:
             joinedload(UserDB.tg_user).load_only(TgUserDB.fullname),
             joinedload(UserDB.ds_user).load_only(DsUserDB.global_name, DsUserDB.username),
         )
-        return {user.id: user.name for user in await self.session.scalars(query)}
+        return {
+            user.id: '???' if (user._setting or {}).get('hidden_top', False) else user.name
+            for user in await self.session.scalars(query)
+        }

@@ -142,7 +142,7 @@ class LLMQuotaTests(unittest.IsolatedAsyncioTestCase):
     async def test_item_action_dispatches_to_llm_handler(self):
         logic = ItemLogic(AsyncSession(), user_id=42)
         logic.dao = SimpleNamespace(item_sketch=SimpleNamespace(query_by_id=AsyncMock(
-            return_value=SimpleNamespace(actions={'restore_llm_limit': {'arguments': {}}}))))
+            return_value=SimpleNamespace(parameters={}, actions={'restore_llm_limit': {'arguments': {}}}))))
         logic._restore_llm_limit = AsyncMock(return_value='ok')
         self.assertEqual(await logic.use(QueryItemUse(item_id=1, stack_id=2, quantity=3)), 'ok')
         logic._restore_llm_limit.assert_awaited_once()

@@ -94,6 +94,10 @@ class AnswerSimilarQuestions(AnswerBaseBody):
     questions: list[SimilarQuestion]
     ai_used: bool = False
 
+class AnswerQuestionAuthor(AnswerBaseBody):
+    author_user_id: int
+    author_tg_id: int | None = None
+
 class AnswerQuestionAuthorCount(AnswerBaseBody):
     author_user_id: int
     count: int

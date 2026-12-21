@@ -1,11 +1,14 @@
 import unittest
 from importlib.util import find_spec
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient
 from sqlalchemy import literal, select, text, union_all
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.dao.leaderboard import LeaderboardDAO
+from app.logic.setting.user import UserSetting
 from run import app
 
 
@@ -24,7 +27,36 @@ class LeaderboardContractTest(unittest.TestCase):
 
 @unittest.skipUnless(find_spec('aiosqlite'), 'aiosqlite is required')
 class LeaderboardPrivacyTest(unittest.IsolatedAsyncioTestCase):
-    async def test_hidden_scores_do_not_affect_ranks_gap_or_personal_result(self):
+    async def test_quiz_rating_queries_rank_players_and_visible_questions(self):
+        engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+        self.addAsyncCleanup(engine.dispose)
+        async with engine.begin() as connection:
+            for statement in (
+                'CREATE TABLE "PlayerDB" (id INTEGER PRIMARY KEY, user_id INTEGER)',
+                'CREATE TABLE "EruditeDB" (id INTEGER PRIMARY KEY, player_id INTEGER, rating FLOAT)',
+                'CREATE TABLE "QuestionDB" (id INTEGER PRIMARY KEY, rating FLOAT, is_hidden BOOLEAN, is_deleted BOOLEAN)',
+                'INSERT INTO "PlayerDB" VALUES (1, 10), (2, 20)',
+                'INSERT INTO "EruditeDB" VALUES (1, 1, 1100), (2, 2, 1250)',
+                'INSERT INTO "QuestionDB" VALUES (1, 1050, 0, 0), (2, 1300, 0, 0), (3, 1500, 1, 0), (4, 1600, 0, 1)',
+            ):
+                await connection.execute(text(statement))
+        async with async_sessionmaker(engine)() as session:
+            dao = LeaderboardDAO(session)
+            players = await dao.ranked_rows(dao.player_ratings(), 10)
+            questions = await dao.ranked_rows(dao.hardest_questions(), None)
+            self.assertEqual([(row.entity_id, row.score) for row in players], [(20, 1250), (10, 1100)])
+            self.assertEqual(next(row.gap for row in players if row.is_viewer), 150)
+            self.assertEqual([(row.entity_id, row.score) for row in questions], [(2, 1300), (1, 1050)])
+
+    def test_hidden_top_is_visible_and_editable(self):
+        setting = UserSetting({})
+        self.assertFalse(setting.public_values['hidden_top'])
+        setting.update({'hidden_top': True})
+        self.assertTrue(setting.model_dump_db()['hidden_top'])
+        setting.update({'hidden_top': False})
+        self.assertFalse(setting.public_values['hidden_top'])
+
+    async def test_hidden_scores_remain_in_ranks_gap_and_personal_result(self):
         engine = create_async_engine('sqlite+aiosqlite:///:memory:')
         self.addAsyncCleanup(engine.dispose)
         async with engine.begin() as connection:
@@ -46,9 +78,18 @@ class LeaderboardPrivacyTest(unittest.IsolatedAsyncioTestCase):
         scores = select(candidates)
         async with async_sessionmaker(engine)() as session:
             dao = LeaderboardDAO(session)
-            rows = await dao.ranked_rows(scores, 3, user_scores=True)
-            self.assertEqual([(row.entity_id, row.rank) for row in rows], [(1, 1), (3, 2), (4, 3)])
-            self.assertEqual(next(row.gap for row in rows if row.is_viewer), 30)
+            rows = await dao.ranked_rows(scores, 3)
+            self.assertEqual([(row.entity_id, row.rank) for row in rows], [(1, 1), (2, 2), (3, 3), (4, 4)])
+            self.assertEqual(next(row.gap for row in rows if row.is_viewer), 20)
 
-            rows = await dao.ranked_rows(scores, 2, user_scores=True)
-            self.assertTrue(all(not row.is_viewer for row in rows))
+            rows = await dao.ranked_rows(scores, 2)
+            self.assertEqual(next(row.entity_id for row in rows if row.is_viewer), 2)
+
+    async def test_hidden_name_is_anonymized(self):
+        users = [
+            SimpleNamespace(id=1, _setting={'hidden_top': True}, name='Hidden'),
+            SimpleNamespace(id=2, _setting={'hidden_top': False}, name='Visible'),
+            SimpleNamespace(id=3, _setting=None, name='Default'),
+        ]
+        dao = LeaderboardDAO(SimpleNamespace(scalars=AsyncMock(return_value=users)))
+        self.assertEqual(await dao.names('messages', [1, 2, 3]), {1: '???', 2: 'Visible', 3: 'Default'})

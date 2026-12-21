@@ -8,6 +8,7 @@ from app.redis.base import lifespan
 from app.redis.store import store
 import uvicorn, asyncio
 from app.api.endpoints.main import base_router
+from app.api.endpoints.health import health_router
 from app.api.depends.chat import get_chat_settings
 from app.api.midlwares import LogMidlware
 from app.exception import BaseExceptionResponse, get_exception_codes
@@ -53,6 +54,7 @@ app = CoreAPI(
 )
 
 app.include_router(base_router)
+app.include_router(health_router)
 app.add_middleware(LogMidlware)
 
 @app.get('/', response_model=AnswerMain)

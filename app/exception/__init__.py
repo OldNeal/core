@@ -42,7 +42,7 @@ from .question import (
     QuestionAlreadyAnsweredException,
     QuestionDailyLimitException,
 )
-from .item import ItemDontFindException, ItemQuantityException, ItemSelfTransferException, ItemUseUnavailableException
+from .item import ItemDontFindException, ItemQuantityException, ItemSelfTransferException, ItemUseUnavailableException, ItemTransferUnavailableException
 from .organ import DontMemberError, ALreadyOwnerError, DontEnterPurposeError, ExistRankError, ExistOrganError, InOneOrganError, ALreadyMemberError, OrganPermissioError, OrganPermissionNewRankError, OrganPermissionPurposeRankError, ClosenOrganError, HiddenOrganError, OrganHasOtherMembersError
 from .organ import (
     OrganInvitationAlreadyExistsError,
@@ -139,6 +139,7 @@ exceptions: list[type[BaseException]] = [
     ItemQuantityException,
     ItemSelfTransferException,
     ItemUseUnavailableException,
+    ItemTransferUnavailableException,
     MethodActionFullStudyError,
     HaveActivityPointsError,
     UpseqError

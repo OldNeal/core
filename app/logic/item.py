@@ -9,6 +9,7 @@ from app.exception.item import (
     ItemDontFindException,
     ItemQuantityException,
     ItemSelfTransferException,
+    ItemTransferUnavailableException,
     ItemUseUnavailableException,
 )
 from app.logic.base import BaseLogic, with_user
@@ -18,12 +19,17 @@ from app.validate.api.item import (
     AnswerItems,
     InventoryStackInfo,
     ItemInfo,
+    ItemParameters,
     QueryItemUse,
     SendNotificationArguments,
 )
 
 @with_user('inventory')
 class ItemLogic(BaseLogic):
+    @staticmethod
+    def parameters(sketch: ItemSketchDB) -> ItemParameters:
+        return ItemParameters.model_validate(sketch.parameters or {})
+
     @staticmethod
     def item_info(sketch: ItemSketchDB, quantity: int | None = None):
         return ItemInfo(
@@ -36,6 +42,7 @@ class ItemLogic(BaseLogic):
             custom_emodzi_id=sketch.custom_emodzi_id,
             data=sketch.data,
             actions=sketch.actions,
+            parameters=ItemLogic.parameters(sketch),
             quantity=quantity,
         )
 
@@ -222,6 +229,8 @@ class ItemLogic(BaseLogic):
         sketch = await self.dao.item_sketch.query_by_id(query.item_id)
         if sketch is None:
             raise ItemDontFindException()
+        if not self.parameters(sketch).usable:
+            raise ItemUseUnavailableException()
         action = query.action
         if action is None:
             action = next(
@@ -310,6 +319,8 @@ class ItemLogic(BaseLogic):
             sketch = await self.dao.item_sketch.query_by_id(item_id)
         if sketch is None:
             raise ItemDontFindException()
+        if not self.parameters(sketch).transferable:
+            raise ItemTransferUnavailableException()
         if use is not None:
             try:
                 arguments = SendNotificationArguments.model_validate(use.arguments)

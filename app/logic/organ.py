@@ -8,7 +8,7 @@ from app.db.models.item import InventoryDB
 from app.db.models.main import UserDB
 from app.db.models.organ import DEFAULT_WAREHOUSE_NAME, MemberDB, OrganDB, OrganEventDB, WarehouseAccessDB, WarehouseDB
 from app.exception.base import PageDontFindError, ParametrValidationException, UserDontFind
-from app.exception.item import ItemDontFindException
+from app.exception.item import ItemDontFindException, ItemTransferUnavailableException
 from app.exception.organ import (
     OrganWarehousesNotEmptyError,
     WarehouseNotEmptyError,
@@ -1180,8 +1180,12 @@ class WarehouseLogic(BaseLogic):
                 warehouse = await self._warehouse(member, warehouse_id)
                 if not getattr((await self._info(member, warehouse)).permissions, action):
                     raise OrganPermissioError()
-        if await self.dao.item_sketch.query_by_id(request.item_id) is None:
+        sketch = await self.dao.item_sketch.query_by_id(request.item_id)
+        if sketch is None:
             raise ItemDontFindException()
+        parameters = ItemLogic.parameters(sketch)
+        if target_id is not None and not (parameters.transferable and parameters.warehouse_deposit_allowed):
+            raise ItemTransferUnavailableException(message='Этот предмет нельзя положить на склад')
 
         source = await self._inventory(source_id)
         target = await self._inventory(target_id)

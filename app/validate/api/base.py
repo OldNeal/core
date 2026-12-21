@@ -84,6 +84,7 @@ class UserSettingValidate(BaseAPIValidate):
     notify_organ: bool = True
     block_account_link_codes: bool = False
     notify_platform: str
+    notify_batch_interval: str = 'off'
     use_telegram_features: bool = True
     use_ephemeral_message: bool
     use_rich_message: bool = True

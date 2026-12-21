@@ -37,6 +37,9 @@ class QuestionService(BaseService):
     async def list(self, page: int | None = None, per_page: int = 5):
         return await self.logic.list(page, per_page)
 
+    async def author(self, question_id: int):
+        return await self.logic.author(question_id)
+
     async def author_count(self, author_user_id: int):
         return await self.logic.author_count(author_user_id)
 

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import Field, JsonValue, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from app.constants import MAX_STACK_QUANTITY
 from app.validate.api.base import (
@@ -42,6 +42,15 @@ class SendNotificationArguments(BaseAPIValidate):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 
+class ItemParameters(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    transferable: bool = True
+    usable: bool = True
+    warehouse_deposit_allowed: bool = True
+    promocode_allowed: bool = True
+
+
 class ItemInfo(BaseAPIValidate):
     item_id: int
     name: str
@@ -52,6 +61,7 @@ class ItemInfo(BaseAPIValidate):
     custom_emodzi_id: str | None = None
     data: dict
     actions: dict
+    parameters: ItemParameters = Field(default_factory=ItemParameters)
     quantity: int | None = None
     stacks: list[InventoryStackInfo] | None = None
 

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -13,6 +13,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from app.db.dao.models import DAO
 from app.db.decor import connection
 from app.db.models.item import ItemSketchDB
+from app.validate.api.item import ItemParameters
 
 ITEM_SKETCHES_JSON = PROJECT_ROOT / 'bd_data' / 'item_sketches.json'
 ITEM_SKETCH_FIELDS = (
@@ -24,6 +25,7 @@ ITEM_SKETCH_FIELDS = (
     'custom_emodzi_id',
     'data',
     'actions',
+    'parameters',
 )
 
 
@@ -38,6 +40,13 @@ class ItemSketchData(BaseModel):
     custom_emodzi_id: str | None = None
     data: dict[str, Any] = Field(default_factory=dict)
     actions: dict[str, Any] = Field(default_factory=dict)
+    parameters: dict[str, bool] = Field(default_factory=dict)
+
+    @field_validator('parameters')
+    @classmethod
+    def validate_parameters(cls, value: dict[str, bool]) -> dict[str, bool]:
+        ItemParameters.model_validate(value)
+        return value
 
 
 ItemSketchDataList = TypeAdapter(list[ItemSketchData])
