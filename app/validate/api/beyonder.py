@@ -32,7 +32,26 @@ class AnswerTimeRedact(AnswerBody, TimeRedact):
     pass
 
 
+class MadnessInfo(AnswerBaseBody):
+    points: int
+    threshold: int | None
+    daily_growth: int
+    daily_bonus: int
+    daily_calming: int
+    meditation_price: int
+    protected_until: datetime | None
+
+
+class AnswerMeditation(AnswerBody):
+    madness: MadnessInfo
+    removed: int
+    spent: int
+    activity_points: int
+
+
 class AnswerBeyonderInfo(AnswerBody):
+    madness: MadnessInfo | None = None
+    activity_points: int | None = None
     beyonder: BeyonderInfo | None = None
     points: 'Points | None' = None
     for_buttons: ForButtons | None = None

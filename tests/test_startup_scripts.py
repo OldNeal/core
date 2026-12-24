@@ -1,6 +1,4 @@
 import unittest
-import tempfile
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from app import startup_scripts
@@ -8,6 +6,11 @@ from app.redis.base import lifespan
 
 
 class StartupScriptsTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        patcher = patch.object(startup_scripts.settings, 'STARTUP_SCRIPT_ARGS', '{}')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     async def test_runs_in_order_before_serving_and_closes_redis(self):
         events = []
 
@@ -48,16 +51,15 @@ class StartupScriptsTests(unittest.IsolatedAsyncioTestCase):
                         await startup_scripts.run_startup_scripts()
             task.assert_not_awaited()
 
-    async def test_restore_saves_only_valid_logs(self):
-        with patch.object(startup_scripts, 'count_points', return_value=(42, 2, 0, 1)), \
-             patch.object(startup_scripts, 'save_points', new_callable=AsyncMock, return_value=7) as save:
+    async def test_restore_uses_metrics_and_respects_apply(self):
+        with patch.object(startup_scripts, 'count_points', new_callable=AsyncMock, return_value=(42, 2, 7)) as count:
             await startup_scripts.restore_activity_points()
-            save.assert_awaited_once_with(42)
-        with patch.object(startup_scripts, 'count_points', return_value=(42, 2, 1, 1)), \
-             patch.object(startup_scripts, 'save_points', new_callable=AsyncMock) as save:
-            with self.assertRaises(ValueError):
-                await startup_scripts.restore_activity_points()
-            save.assert_not_awaited()
+            count.assert_awaited_once_with(apply=True)
+        with patch.object(startup_scripts, 'count_points', new_callable=AsyncMock, return_value=(42, 2, None)) as count:
+            await startup_scripts.restore_activity_points(apply=False)
+            count.assert_awaited_once_with(apply=False)
+        with self.assertRaises(ValueError):
+            await startup_scripts.restore_activity_points(apply='false')
 
     async def test_arguments_are_passed_and_invalid_arguments_stop_all_tasks(self):
         first = AsyncMock()
@@ -75,13 +77,3 @@ class StartupScriptsTests(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(ValueError):
                         await startup_scripts.run_startup_scripts()
             first.assert_not_awaited()
-
-    async def test_restore_accepts_custom_directory_and_preview(self):
-        with tempfile.TemporaryDirectory() as directory:
-            with patch.object(startup_scripts, 'count_points', return_value=(42, 2, 0, 1)) as count, \
-                 patch.object(startup_scripts, 'save_points', new_callable=AsyncMock) as save:
-                await startup_scripts.restore_activity_points(logs_dir=directory, apply=False)
-                count.assert_called_once_with(Path(directory))
-                save.assert_not_awaited()
-            with self.assertRaises(ValueError):
-                await startup_scripts.restore_activity_points(logs_dir=directory, apply='false')

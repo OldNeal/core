@@ -139,6 +139,11 @@ class BeyonderDB(Base):
         return self.seq.rsp if self.seq_number > -1 or paths is None else self.seq.rsp*paths
 
 
+class MadnessClockDB(Base):
+    last_tick: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    elapsed_days: Mapped[int] = mapped_column(default=0)
+
+
 class AdvancementDB(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey('UserDB.id', ondelete='CASCADE'))
     user: Mapped['UserDB'] = relationship(back_populates='advancement_history')

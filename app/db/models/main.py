@@ -1,4 +1,5 @@
-from sqlalchemy import String, ARRAY, BigInteger, ForeignKey, JSON, Integer, false
+from datetime import datetime
+from sqlalchemy import String, ARRAY, BigInteger, ForeignKey, JSON, Integer, false, DateTime, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from app.db.models.achievement import AchievementWalletDB, UserAchievementDB, UserMetricsDB
@@ -45,6 +46,13 @@ class UserDB(Base):
     _setting: Mapped[dict | None] = mapped_column(JSON, name='setting', default={}, nullable=True)
     is_ban: Mapped[bool] = mapped_column(default=False)
     advancement_restored: Mapped[bool] = mapped_column(server_default=false())
+    madness_points: Mapped[int] = mapped_column(default=0, server_default='0')
+    madness_bonus: Mapped[int] = mapped_column(default=0, server_default='0')
+    madness_protected_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    madness_previous_seq_id: Mapped[int | None] = mapped_column(ForeignKey('SequenceDB.id'))
+    __table_args__ = (
+        CheckConstraint('madness_points >= 0 AND madness_bonus >= 0', name='ck_user_madness_nonnegative'),
+    )
     
     tg_user: Mapped[TgUserDB | None] = relationship(TgUserDB, uselist=False, lazy='joined', primaryjoin="foreign(TgUserDB.tg_id) == UserDB.tg_id", cascade='all')
     ds_user: Mapped[DsUserDB | None] = relationship(lazy='joined')

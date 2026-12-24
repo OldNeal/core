@@ -6,6 +6,7 @@ from app.validate.api.beyonder import (
                                        AnswerRedactSeq,
                                        AnswerBody,
                                        AnswerBeyonderInfo,
+                                       AnswerMeditation,
                                        AnswerBeyonderList,
                                        AnswerBeyonderSistemInfo,
                                        AnswerStudyMethodAction,
@@ -31,6 +32,15 @@ async def beyonder_info(
                 session = Depends(get_session())
                 ):
     return await BeyonderService(session, user_id=user_id).info()
+
+@beyonder_router.post('/meditate', response_model=AnswerMeditation)
+async def beyonder_meditate(
+    user_id: UserId,
+    points: int = Query(gt=0, description='Сколько очков безумия снять'),
+    session=Depends(get_session()),
+):
+    return await BeyonderService(session, user_id=user_id).meditate(points)
+
 
 @beyonder_router.put('/drink', response_model=AnswerRedactSeq)
 async def beyonder_drink(

@@ -1,17 +1,20 @@
-from app.exception.base import UserDontFind
+from app.exception.base import ParametrValidationException, UserDontFind
+from app.db.models.main import UserDB
 from app.logic.item import ItemLogic
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from bisect import bisect_left
+from functools import partial
 from collections import defaultdict
 
 from fastapi.concurrency import run_in_threadpool
 
 from app.exception.beyonder import AdvancementAlreadyRestored
 from app.logging.beyonder import read_advancement_logs
-from app.validate.api.beyonder import AdvancementRestoreResult
+from app.validate.api.beyonder import AdvancementRestoreResult, AnswerMeditation
+from app.logic import beyonder_madness as madness
 from config import admins
-from app.db.models.beyonder import AdvancementDB, GreatAncientDB, SequenceDB
+from app.db.models.beyonder import AdvancementDB, GreatAncientDB, PathDB, SequenceDB
 from app.exception.beyonder import SeqDontExistException, UpseqError, UpseqNotComeException, ALreadyBeyonderException, PathDontEnterException, SeqBusyException, HaveActivityPointsError, MethodActionFullStudyError
 from app.exception.wiki import DontSearchException
 from app.validate.api.beyonder import (AnswerTimeReplace, 
@@ -38,12 +41,9 @@ from app.logic.activity import ACTIVITY_POINTS_TAG, GET_ACTIVITY_POINTS_LIMIT_ME
 from app.db.models.item import InventoryDB
 
 class BeyonderLogic(ItemLogic):
-    async def get_upseq_time(self, seq: int, ga_id: int):
+    async def get_upseq_time(self, seq: int, ga_id: int, *, start: datetime | None = None):
         paths = await self.dao.path.neighbor_paths(ga_id) if seq == 0 else None
-        return self._get_upseq_time(seq, paths)
-
-    def _get_upseq_time(self, seq: int, paths: int | None = None):
-        return datetime.now() + self._upseq_time(seq, paths)
+        return (start or datetime.now()) + self._upseq_time(seq, paths)
 
     def _upseq_time(self, seq: int, paths: int | None = None):
         if 10 > seq > 0:
@@ -65,15 +65,18 @@ class BeyonderLogic(ItemLogic):
     async def info(self):
         user = await self.get_user()
         query_body = self.return_query_body(user)
-        answer = AnswerBeyonderInfo(user=query_body, purpose=query_body).to_query(user)
+        answer = AnswerBeyonderInfo(
+            user=query_body, purpose=query_body, madness=madness.madness_info(user),
+        ).to_query(user)
+        activity_points = 0
+        if user.inventory is not None:
+            await user.inventory.awaitable_attrs.items
+            activity_points = sum(
+                item.quantity for item in user.inventory.items
+                if item.sketch.tag == ACTIVITY_POINTS_TAG
+            )
+        answer.activity_points = activity_points
         if user.beyonder is not None:
-            activity_points = 0
-            if user.inventory is not None:
-                await user.inventory.awaitable_attrs.items
-                activity_points = sum(
-                    item.quantity for item in user.inventory.items
-                    if item.sketch.tag == ACTIVITY_POINTS_TAG
-                )
             paths = (
                 await self.dao.path.neighbor_paths(user.beyonder.seq.path.ga_id)
                 if user.beyonder.seq_number == 0
@@ -86,6 +89,29 @@ class BeyonderLogic(ItemLogic):
                 rsp=user.beyonder.rsp(paths),
             )
         return answer
+
+    async def meditate(self, points: int):
+        if points <= 0:
+            raise ParametrValidationException()
+        if not await self.dao.user.lock_inventories(self.user_id):
+            raise UserDontFind()
+        user = await self.get_user(self.user_id)
+        stacks = []
+        if user.inventory:
+            items = await user.inventory.awaitable_attrs.items
+            stacks = [item for item in items if item.sketch.tag == ACTIVITY_POINTS_TAG]
+        available = sum(item.quantity for item in stacks)
+        removed = min(points, user.madness_points)
+        spent = removed * madness.MEDITATION_PRICE
+        if available < spent:
+            raise HaveActivityPointsError()
+        await self._take_items(stacks, spent)
+        user.madness_points -= removed
+        body = self.return_query_body(user)
+        return AnswerMeditation(
+            user=body, purpose=body, madness=madness.madness_info(user),
+            removed=removed, spent=spent, activity_points=available - spent,
+        )
 
     async def sistem_info(self):
         return AnswerBeyonderSistemInfo(
@@ -118,11 +144,15 @@ class BeyonderLogic(ItemLogic):
             path = await self.dao.path.query_by_id(path_id)
         if path == None:
             raise DontSearchException(path_name=path_name, path_id=path_id)
+        if seq == 0 and await self.dao.beyonder.zero_occupied(path.id):
+            raise SeqBusyException(seq=seq, path_id=path.id)
+        if seq == -1 and await self.dao.beyonder.query_ga_by_ga_id(path.ga_id):
+            raise SeqBusyException(seq=seq, path_id=path.id)
         new_bndr = {
             'seq':path.sequences.get(seq), 
             'user_id':user.id, 
             'last_upseq':datetime.now(), 
-            'next_upseq':await self.get_upseq_time(seq, path.ga_id)
+            'next_upseq':await self.get_upseq_time(seq, path.ga_id) if seq != -1 else None
             } 
         if seq == -1:
             new_bndr |= {
@@ -157,6 +187,7 @@ class BeyonderLogic(ItemLogic):
         await user.beyonder.awaitable_attrs.ga
         old_seq = user.beyonder.seq
         old_path = user.beyonder.seq.path
+        before_madness = madness.madness_info(user)
         remaining_time = user.beyonder.upseq_date
         if remaining_time is not None and remaining_time.total_seconds() > 0 and not self.is_admin:
             raise UpseqNotComeException(remaining_time=remaining_time)
@@ -167,19 +198,22 @@ class BeyonderLogic(ItemLogic):
         if path == None:
             raise DontSearchException(path_name=path_name)
         if new_seq_number == 0:
-            if await self.dao.beyonder.query_by_path_id(path.id, new_seq_number):
+            if await self.dao.beyonder.zero_occupied(path.id):
                 raise SeqBusyException(seq=new_seq_number, path_id=path.id)
         if new_seq_number == -1:
             if await self.dao.beyonder.query_ga_by_ga_id(path.ga_id):
                 raise SeqBusyException(seq=new_seq_number, path_id=path.id)
         if new_seq_number < 0:
             user.beyonder.ga = path.ga
+            user.beyonder.next_upseq = None
             new_seq = path.god
             user.beyonder.seq = new_seq
         else:
             new_seq = path.sequences.get(new_seq_number)
             user.beyonder.seq = new_seq
             user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
+        madness.on_promotion(user, old_path, path, old_seq.id, datetime.now(UTC))
+        self._madness_crossings(user, before_madness)
         user.beyonder.last_upseq = datetime.now()
         user.beyonder.study_points = 0
         await self.dao.flush()
@@ -198,6 +232,7 @@ class BeyonderLogic(ItemLogic):
     
     async def downseq(self, new_seq_number: int | None = None, path_name: str | None = None):
         self.check_permission()
+        await self.dao.achievement.lock_history_awards()
         user = await self.get_user(self.purpose_user_id, is_raise_not_beyonder=True)
         if new_seq_number == None:
             new_seq_number = user.beyonder.seq_number + 1
@@ -205,14 +240,30 @@ class BeyonderLogic(ItemLogic):
             raise SeqDontExistException(seq=new_seq_number)
         old_seq = user.beyonder.seq
         old_ga = user.beyonder.ga
-        old_path = old_seq.path
-        old_rank = old_ga if old_ga is not None else old_seq
         if path_name:
             path = await self.dao.path.query_by_name(path_name)
         else:
             path = user.beyonder.seq.path
         if path == None:
             raise DontSearchException(path_name=path_name)
+        if new_seq_number == 0 and await self.dao.beyonder.zero_occupied(path.id):
+            raise SeqBusyException(seq=0, path_id=path.id)
+        before_madness = madness.madness_info(user)
+        await self._demote(user, path, new_seq_number)
+        self._madness_crossings(user, before_madness)
+        return AnswerRedactSeq(
+            user=await self.query_body(self.user_id),
+            purpose=await self.query_body(user.id),
+            new=self._advancement_sequence(user.beyonder.seq, None) if user.beyonder else None,
+            old=self._advancement_sequence(old_seq, old_ga),
+            operation='down',
+        )
+
+    async def _demote(self, user: UserDB, path: PathDB, new_seq_number: int, *, tick: datetime | None = None):
+        old_seq = user.beyonder.seq
+        old_ga = user.beyonder.ga
+        old_path = old_seq.path
+        old_rank = old_ga if old_ga is not None else old_seq
         new_seq = None
         if new_seq_number == 10:
             user.beyonder = None
@@ -222,30 +273,70 @@ class BeyonderLogic(ItemLogic):
                 raise SeqDontExistException(seq=new_seq_number)
             user.beyonder.seq = new_seq
             user.beyonder.ga = None
-            user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
+            start = tick.astimezone().replace(tzinfo=None) if tick else datetime.now()
+            user.beyonder.last_upseq = start
+            user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id, start=start)
             user.beyonder.study_points = 0
+        madness.reset_growth(user)
         await self.dao.flush()
         await self._record_advancement(
             user.id, new_seq, operation='down', old_seq=old_seq, old_ga=old_ga,
+            occurred_at=tick, note='Безумие' if tick else None,
         )
         self.botlog.downseq(
             old_path.name, old_path.id, old_rank.number, old_seq.id,
             path.name, path.id, new_seq_number, new_seq.id if new_seq is not None else None,
+            purpose_user_id=user.id,
         )
-        return AnswerRedactSeq(
-            user=await self.query_body(self.user_id),
-            purpose=await self.query_body(user.id),
-            new=Sequence(seq=user.beyonder.seq_name, number=user.beyonder.seq_number, path=path.name, path_id=path.id, ga_id=path.ga_id) if user.beyonder else None,
-            old=self._advancement_sequence(old_seq, old_ga),
-            operation='down',
-        )
+
+    def _madness_notify(self, user, action, state, result=None):
+        self.dao.session.info.setdefault('after_commit', []).append(partial(
+            self.store.message.save_madness_notification, action, user.tg_id, user.ds_id,
+            dict(user.setting), user.id, state.points, state.threshold, result,
+        ))
+
+    def _madness_crossings(self, user, before):
+        after = madness.madness_info(user)
+        if after.threshold is None:
+            return
+        old_warning = before.threshold is not None and before.points * 5 >= before.threshold * 4
+        old_threshold = before.threshold is not None and before.points >= before.threshold
+        if not old_warning and after.points * 5 >= after.threshold * 4:
+            self._madness_notify(user, 'warning', after)
+        if not old_threshold and after.points >= after.threshold:
+            self._madness_notify(user, 'threshold', after)
+
+    async def madness_day(self, tick: datetime, check: bool):
+        for user in await self.dao.beyonder.madness_players():
+            before = madness.madness_info(user)
+            loss = madness.apply_day(user, tick, check)
+            self._madness_crossings(user, before)
+            state = madness.madness_info(user)
+            if before.protected_until and tick >= before.protected_until.astimezone(UTC):
+                self._madness_notify(user, 'protection_end', state)
+            if not loss:
+                continue
+            await user.beyonder.awaitable_attrs.ga
+            path = user.beyonder.seq.path
+            number = user.beyonder.seq_number + 1
+            if user.madness_previous_seq_id is not None:
+                previous = await self.dao.sequence.find_one_or_none_by_id(user.madness_previous_seq_id)
+                path, number = previous.path, previous.number
+                await path.awaitable_attrs.god
+            if number == 0 and await self.dao.beyonder.zero_occupied(path.id):
+                number = 1
+            await path.awaitable_attrs.sequence_datas
+            result = 'Смертный' if number == 10 else f'{path.name}: {number} последовательность — {path.sequences[number].name}'
+            await self._demote(user, path, number, tick=tick)
+            self._madness_notify(user, 'loss', state, result)
+            self._madness_crossings(user, state)
 
     async def time_info(self, to_raise: bool = False):
         user = await self.get_user(is_raise_not_beyonder=True)
         remaining_time = user.beyonder.upseq_date
         is_upseq = True
         if user.beyonder.seq_number == 1:
-            if await self.dao.beyonder.query_by_path_id(user.beyonder.seq.path.id, user.beyonder.seq_number - 1):
+            if await self.dao.beyonder.zero_occupied(user.beyonder.seq.path.id):
                 is_upseq = False
         if user.beyonder.seq_number == 0:
             if await self.dao.beyonder.query_ga_by_ga_id(user.beyonder.seq.path.ga_id):
@@ -303,7 +394,10 @@ class BeyonderLogic(ItemLogic):
     async def kill(self):
         if self.purpose_user_id and not self.purpose_user_id == self.user_id:
             self.check_permission()
+        await self.dao.achievement.lock_history_awards()
         user = await self.get_user(self.purpose_user_id, is_raise_not_beyonder=True)
+        user.madness_points = 0
+        madness.reset_growth(user)
         old_beyonder = user.beyonder
         old_seq, old_ga = old_beyonder.seq, old_beyonder.ga
         user.beyonder = None

@@ -16,8 +16,15 @@ class MessageHashs(BaseHashs):
     LIMIT_EXHAUSTED = 'message:telegram:notify:limit-exhausted'
     GET_ACTIVITY_POINT = 'message:telegram:notify:get-activity-point'
     ACHIEVEMENT = 'message:telegram:notify:achievement'
+    MADNESS = 'message:telegram:notify:madness:{action}'
     ITEM = 'message:telegram:notify:item:{action}'
     ORGAN = 'message:telegram:notify:organ:{action}'
+
+    @classmethod
+    def madness(cls, action: str):
+        if action not in {'warning', 'threshold', 'protection_end', 'loss'}:
+            raise ValueError('Unknown madness notification action')
+        return cls.MADNESS.format(action=action)
 
     @classmethod
     def organ(cls, action: str):
@@ -38,6 +45,17 @@ class MessageHashs(BaseHashs):
 class MessageStore(BaseStore):
     hashs_cls = MessageHashs
     hashs: type[MessageHashs]
+
+    async def save_madness_notification(
+        self, action, tg_id, ds_id, settings, user_id, points, threshold, result=None,
+    ):
+        key = self.hashs.madness(action)
+        if not self._notifications_enabled(settings, f'notify_madness_{action}', True):
+            return 0
+        payload = {'user_id': user_id, 'points': points, 'threshold': threshold}
+        if action == 'loss':
+            payload['result'] = result
+        return await self._enqueue(key, tg_id, ds_id, settings, payload)
 
     async def save_achievement_notification(self, tg_id, ds_id, settings, name, emodzi, rewards):
         if not self._notifications_enabled(settings, 'notify_achievement', True):

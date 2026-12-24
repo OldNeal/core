@@ -13,6 +13,9 @@ class BeyonderService(BaseService):
     async def info(self):
         return await self.logic.info()
 
+    async def meditate(self, points: int):
+        return await self.logic.meditate(points)
+
     async def sistem_info(self):
         return await self.logic.sistem_info()
     

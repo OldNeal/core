@@ -1,31 +1,21 @@
 """Реестр задач, выбираемых переменной STARTUP_SCRIPTS через запятую."""
-import asyncio
 import inspect
 import json
 from collections.abc import Awaitable, Callable
-from pathlib import Path
 
 from app.logging.base import botlog
 from config import settings
-from scripts.count_activity_points import count_points, save_points
+from scripts.count_activity_points import count_points
 
 
-async def restore_activity_points(logs_dir: str | None = None, apply: bool = True) -> None:
-    if logs_dir is not None and (not isinstance(logs_dir, str) or not logs_dir.strip()):
-        raise ValueError('logs_dir должен быть непустой строкой')
+async def restore_activity_points(apply: bool = True) -> None:
     if not isinstance(apply, bool):
         raise ValueError('apply должен быть true или false')
-    logs = Path(logs_dir) if logs_dir is not None else Path(__file__).resolve().parent.parent / 'logs'
-    if not logs.is_dir():
-        raise ValueError(f'Каталог логов не найден: {logs}')
-    total, records, invalid, files = await asyncio.to_thread(count_points, logs)
-    if not files or not records or invalid:
-        raise ValueError(f'Невозможно восстановить очки: файлов {files}, начислений {records}, ошибок {invalid}')
+    total, users, previous = await count_points(apply=apply)
     if apply:
-        previous = await save_points(total)
-        botlog.logger.info(f'Статистика очков активности восстановлена: {previous} -> {total}')
+        botlog.logger.info(f'Статистика очков активности восстановлена: {previous} -> {total}; игроков: {users}')
     else:
-        botlog.logger.info(f'Заработано очков: {total}; начислений: {records}; файлов: {files}')
+        botlog.logger.info(f'Заработано очков по метрикам: {total}; игроков: {users}')
 
 
 STARTUP_SCRIPTS: dict[str, Callable[..., Awaitable[None]]] = {

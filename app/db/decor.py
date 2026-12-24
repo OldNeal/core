@@ -31,7 +31,7 @@ def connection(isolation_level: Optional[str] = None, commit: bool = True):
         return wrapper
     return decorator
 
-def get_dao(commit: bool = True):
+def get_dao(commit: bool = True, transaction_callbacks: bool = False):
     def decorator(method):
         @wraps(method)
         async def wrapper(*args, **kwargs):
@@ -41,6 +41,10 @@ def get_dao(commit: bool = True):
                     result = await method(*args, dao=dao, **kwargs)
                     if commit:
                         await dao.commit()
+                        if transaction_callbacks:
+                            from app.api.depends.session import run_transaction_callbacks
+                            session.info.pop('after_rollback', None)
+                            await run_transaction_callbacks(session, 'after_commit')
                     return result
                 except Exception as e:
                     await dao.rollback()
