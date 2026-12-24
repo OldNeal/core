@@ -17,6 +17,7 @@ from app.validate.api.base import AnswerMain
 from app.validate.api.promocode import QueryPromoCodeSettings
 from app.logging.base import botlog
 from app.db.metods.ping import ping_db
+from scripts.count_activity_points import main as scripts_count_activity_points
 
 class CoreAPI(FastAPI):
     def openapi(self):

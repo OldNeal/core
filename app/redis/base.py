@@ -5,6 +5,7 @@ from dark_swag import FastAPI
 from datetime import datetime
 from app.logging.base import botlog
 from app.exception.base import RedisError
+from app.startup_scripts import run_startup_scripts
 
 redis_client = Redis(
     host=settings.REDIS_HOST,
@@ -28,8 +29,11 @@ async def redis_ping(logged: bool = False):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
-    await redis_client.aclose()
+    try:
+        await run_startup_scripts()
+        yield
+    finally:
+        await redis_client.aclose()
 
 class BaseHashs:
     LIMIT_NOTIFIED = 'message:limit-notified:{counter_key}'

@@ -19,6 +19,9 @@ class QuestionService(BaseService):
     async def delete_question(self, question_id: int):
         return await self.logic.delete_question(question_id)
 
+    async def hide_question(self, question_id: int):
+        return await self.logic.hide_question(question_id)
+
     async def answer_the_question(self, question_id: int, answer_id: int):
         return await self.logic.answer_the_question(question_id, answer_id)
 

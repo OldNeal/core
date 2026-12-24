@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, joinedload, lazyload, load_only
 
 from app.db.models.achievement import AchievementWalletDB, UserActivityDayDB, UserMetricsDB
+from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
 from app.db.models.main import DsUserDB, TgUserDB, UserDB
 from app.db.models.organ import MemberDB, OrganDB
 from app.db.models.player import PlayerDB
@@ -109,6 +110,20 @@ class LeaderboardDAO:
         return (select(PlayerDB.user_id.label('entity_id'), EruditeDB.rating.label('score'),
                        literal(None).label('count'), literal(None).label('total'))
                 .join(PlayerDB, PlayerDB.id == EruditeDB.player_id))
+
+    @staticmethod
+    def activity_point_balances():
+        score = func.sum(ItemDB.quantity)
+        return (
+            select(InventoryDB.user_id.label('entity_id'), score.label('score'),
+                   literal(None).label('count'), literal(None).label('total'))
+            .select_from(ItemDB)
+            .join(InventoryDB, InventoryDB.id == ItemDB.inventory_id)
+            .join(ItemSketchDB, ItemSketchDB.id == ItemDB.sketch_id)
+            .where(ItemSketchDB.tag == 'activity_point', InventoryDB.user_id.is_not(None))
+            .group_by(InventoryDB.user_id)
+            .having(score > 0)
+        )
 
     @staticmethod
     def metric_scores(kind: str):

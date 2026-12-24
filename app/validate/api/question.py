@@ -48,11 +48,13 @@ class RatingInfo(BaseAPIValidate):
 
 class Question(QustionBase):
     question_id: int
+    is_hidden: bool
     answers: list[QuestionAnswer]
     rating: RatingInfo | None = None
 
 class QuestionSummary(QustionBase):
     question_id: int
+    is_hidden: bool
     total_answers: int
     rating: RatingInfo | None = None
 
@@ -86,6 +88,7 @@ class AnswerQuestionSearch(AnswerAllQuestions):
 class SimilarQuestion(BaseAPIValidate):
     question_id: int
     body: str
+    is_hidden: bool = False
     similarity: float = Field(ge=0, le=1)
     method: Literal['ai', 'math']
 
@@ -107,6 +110,7 @@ class QuestionAnswerStatistics(QuestionAnswer):
 
 class AnswerQuestionStatistics(AnswerBody):
     question_id: int
+    is_hidden: bool
     tags: list[str] = Field(default_factory=list)
     answers: list[QuestionAnswerStatistics]
     statistics: 'UserQuestionStatistics'

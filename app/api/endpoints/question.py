@@ -52,9 +52,20 @@ async def question_update(
 async def question_delete(
     user_id: UserId,
     question_id: int = Query(),
+    is_admin: IsAdmin = False,
     session=Depends(get_session()),
 ):
-    return await QuestionService(session, user_id=user_id).delete_question(question_id)
+    return await QuestionService(session, user_id=user_id, is_admin=is_admin).delete_question(question_id)
+
+
+@question_router.patch('/hide', response_model=dict)
+async def question_hide(
+    user_id: UserId,
+    question_id: int = Query(),
+    is_admin: IsAdmin = False,
+    session=Depends(get_session()),
+):
+    return await QuestionService(session, user_id=user_id, is_admin=is_admin).hide_question(question_id)
 
 
 @question_router.post('/answer', response_model=AnswerQuestionAnswer)

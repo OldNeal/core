@@ -27,6 +27,25 @@ class LeaderboardContractTest(unittest.TestCase):
 
 @unittest.skipUnless(find_spec('aiosqlite'), 'aiosqlite is required')
 class LeaderboardPrivacyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_activity_points_sum_current_stacks_and_exclude_warehouses(self):
+        engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+        self.addAsyncCleanup(engine.dispose)
+        async with engine.begin() as connection:
+            for statement in (
+                'CREATE TABLE "InventoryDB" (id INTEGER PRIMARY KEY, user_id INTEGER)',
+                'CREATE TABLE "ItemSketchDB" (id INTEGER PRIMARY KEY, tag TEXT)',
+                'CREATE TABLE "ItemDB" (id INTEGER PRIMARY KEY, inventory_id INTEGER, sketch_id INTEGER, quantity INTEGER)',
+                "INSERT INTO ItemSketchDB VALUES (1, 'activity_point'), (2, 'other')",
+                'INSERT INTO "InventoryDB" VALUES (1, 10), (2, 20), (3, NULL)',
+                'INSERT INTO "ItemDB" VALUES (1, 1, 1, 30), (2, 1, 1, 20), (3, 2, 1, 40), (4, 3, 1, 999), (5, 2, 2, 999)',
+            ):
+                await connection.execute(text(statement))
+        async with async_sessionmaker(engine)() as session:
+            dao = LeaderboardDAO(session)
+            rows = await dao.ranked_rows(dao.activity_point_balances(), 20)
+            self.assertEqual([(row.entity_id, row.score) for row in rows], [(10, 50), (20, 40)])
+            self.assertEqual(next(row.gap for row in rows if row.is_viewer), 10)
+
     async def test_quiz_rating_queries_rank_players_and_visible_questions(self):
         engine = create_async_engine('sqlite+aiosqlite:///:memory:')
         self.addAsyncCleanup(engine.dispose)

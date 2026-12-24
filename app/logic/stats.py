@@ -54,6 +54,8 @@ class StatsLogic(ActivityLogic):
             case 'questions':
                 scores = dao.hardest_questions()
                 viewer = None
+            case 'activity_points':
+                scores = dao.activity_point_balances()
             case 'quiz_rating':
                 scores = dao.player_ratings()
             case _:

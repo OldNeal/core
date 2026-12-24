@@ -26,3 +26,8 @@ class ItemSketchDAO(BaseDAO[ItemSketchDB]):
 
     async def query_by_tag(self, tag: str):
         return await self.find_one_or_none({'tag': tag})
+
+    async def lock_by_tag(self, tag: str):
+        statement = (select(self.model).where(self.model.tag == tag)
+                     .with_for_update().execution_options(populate_existing=True))
+        return await self.session.scalar(statement)

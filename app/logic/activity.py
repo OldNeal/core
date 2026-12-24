@@ -59,6 +59,11 @@ class ActivityLogic(ItemLogic):
             await self.dao.flush()
         stacks = await self._item_stacks(inventory, sketch.id)
         await self._credit_item(stacks, inventory.id, sketch.id, points, {})
+        if points > 0:
+            sketch = await self.dao.item_sketch.lock_by_tag(ACTIVITY_POINTS_TAG)
+            if sketch is None:
+                raise ItemDontFindException()
+            sketch.all_counts_all_time += points
         if notify:
             await self.store.message.save_activity_point_notification(
                 tg_id=user.tg_id,

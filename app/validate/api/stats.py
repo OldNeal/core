@@ -10,7 +10,7 @@ LeaderboardKind = Literal[
     'total_points', 'questions_created', 'answers_overall.total',
     'answers_overall.correct', 'answers_overall.incorrect', 'answers_overall.longest_streak',
     'longest_activity_streak',
-    'achievement_points_earned',
+    'achievement_points_earned', 'activity_points',
 ]
 
 

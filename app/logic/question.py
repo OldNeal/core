@@ -119,6 +119,7 @@ class QuestionLogic(ActivityLogic):
     ):
         return Question(
             question_id=question.id,
+            is_hidden=question.is_hidden,
             rating=self.rating_info(question),
             body=question.body,
             description=question.description,
@@ -137,6 +138,7 @@ class QuestionLogic(ActivityLogic):
         return [
             QuestionSummary(
                 question_id=question.id,
+                is_hidden=question.is_hidden,
                 rating=self.rating_info(question),
                 body=question.body,
                 description=question.description,
@@ -228,15 +230,27 @@ class QuestionLogic(ActivityLogic):
             question=self.question_body(question, show_correct=True),
         )
 
-    async def delete_question(self, question_id: int):
-        question = await self.check_question(question_id)
+    async def check_question_management_permission(self, question):
         user = await self.get_user(self.user_id)
+        if self.is_admin:
+            return
         await user.awaitable_attrs.player
         if user.player is None:
             raise PermissionException()
         await user.player.awaitable_attrs.erudite
         if user.player.erudite is None or user.player.erudite.id != question.author_id:
             raise PermissionException()
+
+    async def hide_question(self, question_id: int):
+        question = await self.check_question(question_id)
+        await self.check_question_management_permission(question)
+        question.is_hidden = True
+        await self.dao.flush()
+        return {"hidden": True}
+
+    async def delete_question(self, question_id: int):
+        question = await self.check_question(question_id)
+        await self.check_question_management_permission(question)
         question.is_deleted = True
         question.is_hidden = True
         await self.dao.flush()
@@ -562,6 +576,7 @@ class QuestionLogic(ActivityLogic):
             user=self.return_query_body(user),
             purpose=self.return_query_body(user),
             question_id=question_id,
+            is_hidden=question.is_hidden,
             tags=question.tags or [],
             answers=[
                 QuestionAnswerStatistics(

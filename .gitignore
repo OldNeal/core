@@ -1,6 +1,7 @@
 # my ignore list
 
-scripts/
+scripts/*
+!scripts/count_activity_points.py
 .env*
 bd_data/
 Dockerfile

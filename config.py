@@ -7,6 +7,8 @@ from fastapi.routing import APIRoute
 load_dotenv(Path(__file__).parent / '.env')
 
 class Settings:
+    STARTUP_SCRIPTS = os.getenv('STARTUP_SCRIPTS', '')
+    STARTUP_SCRIPT_ARGS = os.getenv('STARTUP_SCRIPT_ARGS', '{}')
     DB_USER = os.getenv('DB_USER')
     DB_PASSWORD = os.getenv('DB_PASSWORD')
     DB_HOST = os.getenv('DB_HOST')
