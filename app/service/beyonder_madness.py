@@ -6,7 +6,23 @@ from app.db.decor import get_dao
 from app.db.models.beyonder import MadnessClockDB
 from app.logging.base import botlog
 from app.logic.beyonder import BeyonderLogic
+from app.logic import beyonder_madness as madness
 from app.logic.beyonder_madness import CHECK_INTERVAL, DAY
+from app.logic.buff import BuffEngine
+from app.logic.buff_catalog import CATALOG
+
+
+@get_dao()
+async def restore_madness_effects(*, dao: DAO):
+    """Заполнить выдачи для игроков, накопивших безумие до появления дебафа."""
+    await dao.achievement.lock_history_awards()
+    key = madness.MADNESS
+    levels = await dao.buff.active_system_levels(key, CATALOG[key].system_source)
+    engine = BuffEngine(dao.session)
+    for user in await dao.beyonder.madness_players():
+        state = madness.madness_info(user)
+        if madness.stage_level(state.points, state.threshold) != levels.get(user.id):
+            await madness.sync_stage(engine, user)
 
 
 @get_dao(transaction_callbacks=True)

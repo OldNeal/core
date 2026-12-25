@@ -34,8 +34,9 @@ async def lifespan(app: FastAPI):
     try:
         await run_startup_scripts()
         if app is not None:
-            from app.service.beyonder_madness import catch_up_madness, run_madness
+            from app.service.beyonder_madness import catch_up_madness, restore_madness_effects, run_madness
 
+            await restore_madness_effects()
             await catch_up_madness()
             task = asyncio.create_task(run_madness())
         yield

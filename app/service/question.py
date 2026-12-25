@@ -22,8 +22,8 @@ class QuestionService(BaseService):
     async def hide_question(self, question_id: int):
         return await self.logic.hide_question(question_id)
 
-    async def answer_the_question(self, question_id: int, answer_id: int):
-        return await self.logic.answer_the_question(question_id, answer_id)
+    async def answer_the_question(self, question_id: int, answer_id: int, *, chat_id=None, server_id=None):
+        return await self.logic.answer_the_question(question_id, answer_id, chat_id=chat_id, server_id=server_id)
 
     async def answer_the_question_incorrect(self, question_id: int):
         return await self.logic.answer_the_question_incorrect(question_id)

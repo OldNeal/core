@@ -301,7 +301,7 @@ class QuestionLogic(ActivityLogic):
                 points, total, reason, recipient_user_id=user.id, achievement_tracked=tracked,
             )
 
-    async def answer_the_question(self, question_id: int, answer_id: int):
+    async def answer_the_question(self, question_id: int, answer_id: int, *, chat_id=None, server_id=None):
         question = await self.check_question(question_id)
         self.ensure_question_active(question)
         answer = question.answer_ids.get(answer_id)
@@ -326,14 +326,15 @@ class QuestionLogic(ActivityLogic):
             if last_answered_at and last_answered_at > datetime.now() - timedelta(days=14):
                 raise QuestionAlreadyAnsweredException()
         await user.player.erudite.awaitable_attrs.results
-        user.player.erudite.results.append(
-            ResultsQuestionDB(answer_id=answer_id, achievement_difficulty=question.difficulty),
-        )
+        result = ResultsQuestionDB(answer_id=answer_id, achievement_difficulty=question.difficulty)
+        user.player.erudite.results.append(result)
         await self.dao.flush()
         await self.rate_answer(user.player.erudite, question, answer.is_correct)
         await achievements.record_answer(user.id, question.difficulty, answer.is_correct)
         if answer.is_correct:
-            activity_points, _ = await self.get_activity_points_question()
+            activity_points, _ = await self.get_activity_points_question(
+                result.id, chat_id=chat_id, server_id=server_id,
+            )
             if author_user_id is not None and author_user_id != user.id:
                 await self.reward_question_author(author_user_id, activity_points)
         else:

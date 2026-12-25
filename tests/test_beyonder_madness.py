@@ -8,11 +8,15 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.base import Base
 from app.db.models.beyonder import AdvancementDB, BeyonderDB, GreatAncientDB, PathDB, SequenceDB
+from app.db.models.buff import BuffGrantDB
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
 from app.db.models.main import UserDB
 from app.exception.beyonder import HaveActivityPointsError
 from app.logic.beyonder import BeyonderLogic
-from app.service.beyonder_madness import process_madness_day
+from app.logic.buff import BuffEngine
+from app.validate.api.buff import BuffGrantInput, BuffPage
+from fastapi import HTTPException
+from app.service.beyonder_madness import process_madness_day, restore_madness_effects
 
 
 @unittest.skipUnless(find_spec('aiosqlite'), 'Для тестовой базы нужен aiosqlite')
@@ -25,6 +29,7 @@ class MadnessTests(unittest.IsolatedAsyncioTestCase):
             tables = [t for t in Base.metadata.sorted_tables if t.name != 'OrganEventDB']
             await conn.run_sync(Base.metadata.create_all, tables=tables)
         for target in (
+            'app.db.dao.buff.BuffDAO.lock',
             'app.db.dao.achievement.AchievementDAO.lock_history_awards',
             'app.logic.achievement_history.HistoryAchievementLogic.award_personal',
         ):
@@ -190,3 +195,92 @@ class MadnessTests(unittest.IsolatedAsyncioTestCase):
             result = await BeyonderLogic(session, user_id).meditate(10)
             self.assertEqual((result.removed, result.spent, result.activity_points), (3, 300, 50))
             self.assertEqual(result.madness.points, 0)
+
+    async def madness_grants(self, session, user_id):
+        return (await session.scalars(select(BuffGrantDB).where(
+            BuffGrantDB.definition == 'madness', BuffGrantDB.scope == 'personal',
+            BuffGrantDB.target_id == user_id,
+        ).order_by(BuffGrantDB.id))).all()
+
+    async def test_madness_buff_tracks_daily_crossings_without_duplicates(self):
+        user_id = await self.player(9, 1678)
+        await self.advance(0)
+        await self.advance(1)
+        async with self.sessions() as session:
+            info = (await BeyonderLogic(session, user_id).info()).madness
+            self.assertEqual(info.points, 1679)
+            self.assertIsNone(info.stage)
+            self.assertEqual(await self.madness_grants(session, user_id), [])
+        await self.advance(2)
+        async with self.sessions.begin() as session:
+            info = (await BeyonderLogic(session, user_id).info()).madness
+            self.assertEqual((info.points, info.stage), (1680, 'Предупреждение'))
+            rows = await self.madness_grants(session, user_id)
+            self.assertEqual([(r.source, r.magnitude, r.revoked_at) for r in rows], [('Безумие', 1, None)])
+            user = await session.get(UserDB, user_id)
+            user.madness_points = 2099
+            user.madness_protected_until = self.start + timedelta(days=10)
+        await self.advance(3)
+        await self.advance(4)
+        async with self.sessions() as session:
+            info = (await BeyonderLogic(session, user_id).info()).madness
+            self.assertEqual(info.stage, 'Критическое')
+            rows = await self.madness_grants(session, user_id)
+            active = [r for r in rows if r.revoked_at is None]
+            self.assertEqual([(r.source, r.magnitude) for r in active], [('Безумие', 2)])
+            self.assertTrue(any(r.magnitude == 1 and r.revoked_at is not None for r in rows))
+
+    async def test_meditation_and_kill_remove_madness_buff_with_history(self):
+        user_id = await self.player(9, 1680)
+        async with self.sessions.begin() as session:
+            user = await session.get(UserDB, user_id)
+            sketch = ItemSketchDB(name='Очки активности', tag='activity_point', hash='madness-points')
+            user.inventory = InventoryDB(items=[ItemDB(sketch=sketch, quantity=200)])
+        await self.advance(0)
+        await self.advance(1)
+        async with self.sessions.begin() as session:
+            result = await BeyonderLogic(session, user_id).meditate(2)
+            self.assertIsNone(result.madness.stage)
+            rows = await self.madness_grants(session, user_id)
+            self.assertEqual(len(rows), 1)
+            self.assertIsNotNone(rows[0].revoked_at)
+        async with self.sessions.begin() as session:
+            user = await session.get(UserDB, user_id)
+            user.madness_points = 2100
+            user.madness_protected_until = self.start + timedelta(days=10)
+        await self.advance(2)
+        async with self.sessions.begin() as session:
+            logic = BeyonderLogic(session, user_id)
+            self.assertEqual((await logic.info()).madness.stage, 'Критическое')
+            await logic.kill()
+            self.assertIsNone((await logic.info()).madness.stage)
+            rows = await self.madness_grants(session, user_id)
+            self.assertTrue(all(r.revoked_at is not None for r in rows))
+
+    async def test_system_madness_buff_cannot_be_manually_granted_or_revoked(self):
+        user_id = await self.player(9, 1680)
+        await self.advance(0)
+        await self.advance(1)
+        async with self.sessions.begin() as session:
+            engine = BuffEngine(session)
+            row = (await self.madness_grants(session, user_id))[0]
+            with self.assertRaises(HTTPException):
+                await engine.grant(BuffGrantInput(definition='madness', scope='personal',
+                                                   target_id=user_id, source='Ручная выдача'))
+            with self.assertRaises(HTTPException):
+                await engine.revoke(row.id)
+            self.assertIsNone(row.revoked_at)
+
+    async def test_startup_restores_missing_madness_effect_once(self):
+        user_id = await self.player(9, 1680)
+        with patch('app.db.decor.async_session_maker', self.sessions):
+            await restore_madness_effects()
+            await restore_madness_effects()
+        async with self.sessions() as session:
+            rows = await self.madness_grants(session, user_id)
+            self.assertEqual([(r.source, r.magnitude, r.revoked_at) for r in rows],
+                             [('Безумие', 1, None)])
+            page = await BuffEngine(session).list_user(user_id, None, None, False, 0, 5)
+            effect = BuffPage.model_validate(page).items[0]
+            self.assertEqual((effect.kind, effect.sources[0].scope), ('debuff', 'system'))
+            self.assertIn('Предупреждение', effect.bonus)

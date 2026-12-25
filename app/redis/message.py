@@ -48,11 +48,15 @@ class MessageStore(BaseStore):
 
     async def save_madness_notification(
         self, action, tg_id, ds_id, settings, user_id, points, threshold, result=None,
+        *, stage=None, effects=None,
     ):
         key = self.hashs.madness(action)
         if not self._notifications_enabled(settings, f'notify_madness_{action}', True):
             return 0
-        payload = {'user_id': user_id, 'points': points, 'threshold': threshold}
+        payload = {
+            'user_id': user_id, 'points': points, 'threshold': threshold,
+            'stage': stage or '', 'effects': json.dumps(effects or [], ensure_ascii=False),
+        }
         if action == 'loss':
             payload['result'] = result
         return await self._enqueue(key, tg_id, ds_id, settings, payload)

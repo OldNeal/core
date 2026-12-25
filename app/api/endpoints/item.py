@@ -106,9 +106,10 @@ async def item_transfer(
 async def item_use(
     user_id: UserId,
     query: QueryItemUse,
+    request_id: Annotated[str | None, Header(convert_underscores=False, min_length=1, max_length=200)] = None,
     session=Depends(get_session(), scope='function'),
 ):
-    return await ItemService(session, user_id, purpose_user_id=query.purpose_user_id).use(query)
+    return await ItemService(session, user_id, purpose_user_id=query.purpose_user_id).use(query, request_id)
 
 
 @item_router.post('/inventory', response_model=AnswerInventory)

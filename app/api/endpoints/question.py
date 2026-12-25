@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from typing import Literal
 from app.api.chat_response import ChatResponseRoute
 from app.api.depends.user import IsAdmin, UserId
@@ -70,14 +70,18 @@ async def question_hide(
 
 @question_router.post('/answer', response_model=AnswerQuestionAnswer)
 async def question_answer(
+    request: Request,
     user_id: UserId,
     question_id: int = Query(),
     answer_id: int = Query(),
+    server_id: int | None = Header(default=None, convert_underscores=False, gt=0, le=2_147_483_647),
     session=Depends(get_session()),
 ):
     return await QuestionService(session, user_id=user_id).answer_the_question(
         question_id,
         answer_id,
+        chat_id=getattr(request.state, 'chat_id', None),
+        server_id=server_id,
     )
 
 

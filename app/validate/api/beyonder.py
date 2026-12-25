@@ -33,6 +33,8 @@ class AnswerTimeRedact(AnswerBody, TimeRedact):
 
 
 class MadnessInfo(AnswerBaseBody):
+    stage: str | None = None
+    effects: list[str] = Field(default_factory=list)
     points: int
     threshold: int | None
     daily_growth: int

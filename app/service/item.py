@@ -40,8 +40,8 @@ class ItemService(BaseService):
     async def transfer(self, item_id: int, quantity: int):
         return await self.logic.transfer(item_id, quantity)
 
-    async def use(self, query: QueryItemUse):
-        return await self.logic.use(query)
+    async def use(self, query: QueryItemUse, request_id: str | None = None):
+        return await self.logic.use(query, request_id)
 
     async def get_activity_points(self, message_count: int = 1):
         return await self.logic.get_activity_points(message_count)

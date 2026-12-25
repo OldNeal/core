@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, JSON, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, JSON, UniqueConstraint, Float, String, BigInteger, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -38,6 +38,10 @@ class PromoCodeDB(Base):
         passive_deletes=True,
     )
 
+    buffs: Mapped[list['PromoCodeBuffDB']] = relationship(
+        back_populates='promo_code', cascade='all, delete-orphan', passive_deletes=True,
+    )
+
 class PromoCodeRedemptionDB(Base):
     __table_args__ = (
         UniqueConstraint('promo_code_id', 'user_id', name='uq_promo_code_redemption_code_user'),
@@ -66,3 +70,30 @@ class PromoCodeItemDB(Base):
     sketch: Mapped[ItemSketchDB] = relationship(lazy='joined')
     quantity: Mapped[int] = mapped_column(default=1)
     data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class PromoCodeBuffDB(Base):
+    __table_args__ = (
+        UniqueConstraint('promo_code_id', 'definition', name='uq_promo_code_buff_definition'),
+        CheckConstraint('duration_seconds > 0', name='ck_promo_buff_duration'),
+        CheckConstraint('uses > 0', name='ck_promo_buff_uses'),
+    )
+    promo_code_id: Mapped[int] = mapped_column(ForeignKey('PromoCodeDB.id', ondelete='CASCADE'), index=True)
+    promo_code: Mapped[PromoCodeDB] = relationship(back_populates='buffs')
+    definition: Mapped[str] = mapped_column(String(100))
+    magnitude: Mapped[float] = mapped_column(Float)
+    duration_seconds: Mapped[int | None] = mapped_column(BigInteger)
+    uses: Mapped[int | None]
+
+    @property
+    def name(self):
+        from app.logic.buff_catalog import CATALOG
+        definition = CATALOG.get(self.definition)
+        return definition.name if definition else self.definition
+
+    @property
+    def bonus(self):
+        from app.logic.buff import _bonus
+        from app.logic.buff_catalog import CATALOG
+        definition = CATALOG.get(self.definition)
+        return _bonus(definition, self.magnitude) if definition else str(self.magnitude)

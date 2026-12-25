@@ -3,8 +3,10 @@ from datetime import timedelta
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models.item import InventoryDB, ItemDB
-from app.db.models.promocode import PromoCodeDB, PromoCodeItemDB, PromoCodeRedemptionDB
+from app.db.models.promocode import PromoCodeDB, PromoCodeItemDB, PromoCodeRedemptionDB, PromoCodeBuffDB
 from app.logic.item import ItemLogic
+from app.logic.buff import BuffEngine
+from app.validate.api.buff import BuffGrantInput
 from app.logic.base import BaseLogic
 from app.exception.base import PermissionException, UserDontFind
 from app.exception.item import ItemDontFindException, ItemTransferUnavailableException
@@ -48,10 +50,17 @@ class PromoCodeLogic(BaseLogic):
         return promo
 
     async def create(self, query: QueryPromoCodeCreate) -> PromoCodeInfo:
+        if query.buffs and not self.is_admin:
+            raise PermissionException()
+        buffs = []
+        for buff in query.buffs:
+            data = BuffGrantInput(**buff.model_dump(), scope='personal', target_id=self.user_id, source='promocode')
+            _, magnitude = BuffEngine.validate_definition(data)
+            buffs.append(PromoCodeBuffDB(**(buff.model_dump() | {'magnitude': magnitude})))
         async with self.dao.session.begin_nested():
             await self._lock_user()
-            inventory = await self.dao.inventory.query_by_user_id(self.user_id)
-            if inventory is None:
+            inventory = await self.dao.inventory.query_by_user_id(self.user_id) if query.items else None
+            if query.items and inventory is None:
                 raise PromoCodeFundingException(message='Инвентарь пуст')
             promo = PromoCodeDB(
                 code=query.code, owner_id=self.user_id,
@@ -59,7 +68,7 @@ class PromoCodeLogic(BaseLogic):
                 total_activation_count=0,
                 user_activation_limit=query.user_activation_limit,
                 activation_cooldown_seconds=query.activation_cooldown_seconds,
-                redemptions=[], items=[],
+                redemptions=[], items=[], buffs=buffs,
             )
             item_logic = ItemLogic(self.dao.session, self.user_id)
             for reward in sorted(query.items, key=lambda item: item.item_id):
@@ -89,7 +98,8 @@ class PromoCodeLogic(BaseLogic):
             result = PromoCodeInfo.model_validate(promo)
         self.botlog.promocode_create(
             promo.id, promo.code, self.user_id,
-            settings=query.model_dump(exclude={'items', 'code'}),
+            settings=query.model_dump(exclude={'items', 'buffs', 'code'}),
+            buffs=[buff.model_dump() for buff in result.buffs],
             items=[item.model_dump() for item in result.items],
         )
         return result
@@ -136,6 +146,8 @@ class PromoCodeLogic(BaseLogic):
         return result
 
     async def _change_funding(self, promo: PromoCodeDB, difference: int):
+        if not promo.items:
+            return
         await self._lock_user()
         inventory = await self.dao.inventory.query_by_user_id(self.user_id)
         if inventory is None:
@@ -175,10 +187,10 @@ class PromoCodeLogic(BaseLogic):
             now = await self.dao.promo_code.current_time()
             if redemption and now < redemption.last_activated_at + timedelta(seconds=promo.activation_cooldown_seconds):
                 raise PromoCodeCooldownException()
-            if not promo.items:
+            if not promo.items and not promo.buffs:
                 raise PromoCodeFundingException()
-            inventory = await self.dao.inventory.query_by_user_id(self.user_id)
-            if inventory is None:
+            inventory = await self.dao.inventory.query_by_user_id(self.user_id) if promo.items else None
+            if promo.items and inventory is None:
                 inventory = InventoryDB(user_id=self.user_id)
                 self.dao.session.add(inventory)
                 await self.dao.session.flush()
@@ -194,6 +206,13 @@ class PromoCodeLogic(BaseLogic):
                     ))
                 else:
                     item.quantity += reward.quantity
+            engine = BuffEngine(self.dao.session)
+            for reward in sorted(promo.buffs, key=lambda buff: buff.definition):
+                await engine.grant(BuffGrantInput(
+                    definition=reward.definition, scope='personal', target_id=self.user_id,
+                    source=f'promocode:{promo.id}', magnitude=reward.magnitude,
+                    duration_seconds=reward.duration_seconds, uses=reward.uses,
+                ), actor_id=promo.owner_id)
             if redemption is None:
                 redemption = PromoCodeRedemptionDB(
                     user_id=self.user_id, activation_count=1, last_activated_at=now,
@@ -221,5 +240,6 @@ class PromoCodeLogic(BaseLogic):
             total_activation_count=result.promo_code.total_activation_count,
             last_activated_at=result.last_activated_at.isoformat(),
             items=[item.model_dump() for item in result.promo_code.items],
+            buffs=[buff.model_dump() for buff in result.promo_code.buffs],
         )
         return result

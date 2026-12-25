@@ -6,6 +6,7 @@ from app.db.dao.base import BaseDAO
 from app.db.models.main import TgUserDB, UserDB
 from app.db.models.organ import MemberDB, OrganDB
 from app.db.dao.achievement import AchievementDAO
+from app.db.dao.buff import BuffDAO
 from app.db.dao.user_metrics import UserMetricsDAO
 from app.db.dao.promocode import PromoCodeDAO
 from app.db.dao.user import UserDAO
@@ -52,6 +53,7 @@ class DAO:
         self.advancement = AdvancementDAO(self.session)
         self.user_metrics = UserMetricsDAO(self.session)
         self.achievement = AchievementDAO(self.session)
+        self.buff = BuffDAO(self.session)
         self.path = PathDAO(self.session)
         self.sequence = SequenceDAO(self.session)
         self.greatancient = GreatAncientDAO(self.session)

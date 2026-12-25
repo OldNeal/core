@@ -13,6 +13,9 @@ from app.exception.item import (
     ItemUseUnavailableException,
 )
 from app.logic.base import BaseLogic, with_user
+from app.logic.buff import BuffEngine, now
+from app.logic.buff_catalog import CATALOG
+from app.validate.api.buff import BuffGrantInput
 from app.validate.api.item import (
     AnswerInventory,
     AnswerItemChange,
@@ -225,7 +228,7 @@ class ItemLogic(BaseLogic):
     async def transfer(self, item_id: int, quantity: int):
         return await self._transfer(item_id, quantity)
 
-    async def use(self, query: QueryItemUse):
+    async def use(self, query: QueryItemUse, request_id: str | None = None):
         sketch = await self.dao.item_sketch.query_by_id(query.item_id)
         if sketch is None:
             raise ItemDontFindException()
@@ -234,7 +237,7 @@ class ItemLogic(BaseLogic):
         action = query.action
         if action is None:
             action = next(
-                (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'restore_llm_limit', 'send_notification')
+                (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'restore_llm_limit', 'send_notification', 'grant_buff', 'remove_buff')
                  if tag in sketch.actions),
                 None,
             )
@@ -242,6 +245,18 @@ class ItemLogic(BaseLogic):
         if not isinstance(metadata, dict):
             raise ItemUseUnavailableException()
         handler = metadata.get('handler', action)
+        if handler in ('grant_buff', 'remove_buff'):
+            if request_id is None:
+                return await self._use_buff(sketch, query, metadata, handler)
+
+            async def consume():
+                result = await self._use_buff(sketch, query, metadata, handler)
+                return result.model_dump(mode='json')
+
+            result = await BuffEngine(self.dao.session).run_once(
+                self.user_id, request_id, handler, query.model_dump(mode='json'), consume,
+            )
+            return AnswerItemChange.model_validate(result)
         if handler == 'restore_activity_limit':
             points = metadata.get('points')
             if type(points) is not int or points <= 0:
@@ -256,6 +271,43 @@ class ItemLogic(BaseLogic):
                 raise ParametrValidationException(message='Укажите получателя письма в purpose_user_id')
             return await self._transfer(query.item_id, query.quantity, use=query, sketch=sketch)
         raise ItemUseUnavailableException()
+
+    async def _use_buff(self, sketch, query, metadata, handler):
+        engine = BuffEngine(self.dao.session)
+        result = await self._consume_self(sketch, query.stack_id, query.quantity)
+        if handler == 'grant_buff':
+            try:
+                data = BuffGrantInput(
+                    definition=metadata['definition'], scope='personal',
+                    target_id=self.user_id, source=f'item:{sketch.id}',
+                    magnitude=metadata.get('magnitude'),
+                    duration_seconds=metadata.get('duration_seconds'), uses=metadata.get('uses'),
+                )
+            except (KeyError, ValidationError) as exc:
+                raise ItemUseUnavailableException() from exc
+            await engine.grant(data, actor_id=self.user_id, quantity=query.quantity)
+        else:
+            count = metadata.get('count', 1)
+            kind = metadata.get('kind')
+            definitions = metadata.get('definitions')
+            if type(count) is not int or count < 1 or kind not in (None, 'buff', 'debuff'):
+                raise ItemUseUnavailableException()
+            if definitions is not None and (
+                not isinstance(definitions, list) or not all(isinstance(key, str) for key in definitions)
+            ):
+                raise ItemUseUnavailableException()
+            rows = await engine.dao.personal_grants(self.user_id, now())
+            candidates = [r for r in rows if r.definition in CATALOG
+                and CATALOG[r.definition].system_source is None
+                and (kind is None or CATALOG[r.definition].kind == kind)
+                and (definitions is None or r.definition in definitions)]
+            if not candidates:
+                raise ItemUseUnavailableException(message='Нет подходящих эффектов для удаления')
+            if len(candidates) <= count * (query.quantity - 1):
+                raise ItemUseUnavailableException(message='Слишком много предметов для снятия этих эффектов')
+            for row in candidates[:count * query.quantity]:
+                await engine.revoke(row.id)
+        return result
 
     async def _consume_self(self, sketch: ItemSketchDB, stack_id: int, quantity: int):
         if self.purpose_user_id != self.user_id:

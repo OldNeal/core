@@ -7,6 +7,8 @@ from app.constants import ACTIVITY_POINTS_MESSAGE
 from app.logging.achievement import ANSWER_REWARD, MESSAGE_REWARD
 from app.logic.achievement import AchievementLogic
 from app.logic.base import with_user
+from app.logic.buff import BuffEngine
+from app.logic.buff_catalog import ANSWER_REWARD_ACTION, CATALOG
 from app.logic.item import ItemLogic
 from app.redis.activity import GET_ACTIVITY_POINTS_LIMIT_MESSAGE
 from app.validate.api.base import (
@@ -126,12 +128,28 @@ class ActivityLogic(ItemLogic):
             get_activity_points=points,
         )
 
-    async def get_activity_points_question(self):
-        points, total = await self.change_activity_points(
-            self.user,
-            MIN_ACTIVITY_POINTS_QUESTION,
-            ANSWER_REWARD,
+    async def get_activity_points_question(self, result_id: int, *, chat_id=None, server_id=None):
+        async def award(effects):
+            points = MIN_ACTIVITY_POINTS_QUESTION
+            for key, value in effects.items():
+                points += int(value) if CATALOG[key].kind == 'buff' else -int(value)
+            points = max(0, points)
+            result = await self._award_answer_points(points)
+            return list(result), effects.keys() if points != MIN_ACTIVITY_POINTS_QUESTION else ()
+
+        if not any(item.action == ANSWER_REWARD_ACTION for item in CATALOG.values()):
+            return await self._award_answer_points(MIN_ACTIVITY_POINTS_QUESTION)
+        result = await BuffEngine(self.dao.session).apply_action(
+            self.user.id, f'answer:{result_id}', ANSWER_REWARD_ACTION, award,
+            chat_id=chat_id, server_id=server_id,
         )
+        return tuple(result)
+
+    async def _award_answer_points(self, amount: int):
+        if amount == 0:
+            balance = await self._activity_points_answer(self.user, self.user)
+            return 0, balance.activity_points
+        points, total = await self.change_activity_points(self.user, amount, ANSWER_REWARD)
         await AchievementLogic(self.dao.session).record_reward(self.user.id, ANSWER_REWARD, points)
         await self.dao.flush()
         self.botlog.get_activity_points(points, total, ANSWER_REWARD, recipient_user_id=self.user.id, achievement_tracked=True)

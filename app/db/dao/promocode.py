@@ -11,6 +11,7 @@ class PromoCodeDAO(BaseDAO[PromoCodeDB]):
     model = PromoCodeDB
     load = [
         selectinload(PromoCodeDB.items),
+        selectinload(PromoCodeDB.buffs),
         selectinload(PromoCodeDB.redemptions).lazyload(PromoCodeRedemptionDB.promo_code),
     ]
 

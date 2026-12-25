@@ -13,6 +13,7 @@ from app.exception.beyonder import AdvancementAlreadyRestored
 from app.logging.beyonder import read_advancement_logs
 from app.validate.api.beyonder import AdvancementRestoreResult, AnswerMeditation
 from app.logic import beyonder_madness as madness
+from app.logic.buff import BuffEngine
 from config import admins
 from app.db.models.beyonder import AdvancementDB, GreatAncientDB, PathDB, SequenceDB
 from app.exception.beyonder import SeqDontExistException, UpseqError, UpseqNotComeException, ALreadyBeyonderException, PathDontEnterException, SeqBusyException, HaveActivityPointsError, MethodActionFullStudyError
@@ -93,6 +94,7 @@ class BeyonderLogic(ItemLogic):
     async def meditate(self, points: int):
         if points <= 0:
             raise ParametrValidationException()
+        await self.dao.achievement.lock_history_awards()
         if not await self.dao.user.lock_inventories(self.user_id):
             raise UserDontFind()
         user = await self.get_user(self.user_id)
@@ -107,6 +109,7 @@ class BeyonderLogic(ItemLogic):
             raise HaveActivityPointsError()
         await self._take_items(stacks, spent)
         user.madness_points -= removed
+        await madness.sync_stage(BuffEngine(self.dao.session), user)
         body = self.return_query_body(user)
         return AnswerMeditation(
             user=body, purpose=body, madness=madness.madness_info(user),
@@ -161,6 +164,7 @@ class BeyonderLogic(ItemLogic):
             }
         user.beyonder = await self.dao.beyonder.add(new_bndr)
         await self.dao.flush()
+        await madness.sync_stage(BuffEngine(self.dao.session), user)
         self.botlog.drink(path.name, path.id, user.beyonder.seq.number, user.beyonder.seq.id)
         answer = AnswerRedactSeq(
             user=await self.query_body(self.user_id),
@@ -213,7 +217,7 @@ class BeyonderLogic(ItemLogic):
             user.beyonder.seq = new_seq
             user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
         madness.on_promotion(user, old_path, path, old_seq.id, datetime.now(UTC))
-        self._madness_crossings(user, before_madness)
+        await self._madness_crossings(user, before_madness)
         user.beyonder.last_upseq = datetime.now()
         user.beyonder.study_points = 0
         await self.dao.flush()
@@ -250,7 +254,7 @@ class BeyonderLogic(ItemLogic):
             raise SeqBusyException(seq=0, path_id=path.id)
         before_madness = madness.madness_info(user)
         await self._demote(user, path, new_seq_number)
-        self._madness_crossings(user, before_madness)
+        await self._madness_crossings(user, before_madness)
         return AnswerRedactSeq(
             user=await self.query_body(self.user_id),
             purpose=await self.query_body(user.id),
@@ -290,31 +294,34 @@ class BeyonderLogic(ItemLogic):
         )
 
     def _madness_notify(self, user, action, state, result=None):
+        current = madness.madness_info(user) if action == 'loss' else state
         self.dao.session.info.setdefault('after_commit', []).append(partial(
             self.store.message.save_madness_notification, action, user.tg_id, user.ds_id,
             dict(user.setting), user.id, state.points, state.threshold, result,
+            stage=current.stage, effects=current.effects,
         ))
 
-    def _madness_crossings(self, user, before):
+    async def _madness_crossings(self, user, before):
         after = madness.madness_info(user)
-        if after.threshold is None:
-            return
-        old_warning = before.threshold is not None and before.points * 5 >= before.threshold * 4
-        old_threshold = before.threshold is not None and before.points >= before.threshold
-        if not old_warning and after.points * 5 >= after.threshold * 4:
+        old_level = madness.stage_level(before.points, before.threshold) or 0
+        if not old_level and after.stage is None:
+            return 0
+        level = await madness.sync_stage(BuffEngine(self.dao.session), user) or 0
+        if old_level < 1 <= level:
             self._madness_notify(user, 'warning', after)
-        if not old_threshold and after.points >= after.threshold:
+        if old_level < 2 <= level:
             self._madness_notify(user, 'threshold', after)
+        return level
 
     async def madness_day(self, tick: datetime, check: bool):
         for user in await self.dao.beyonder.madness_players():
             before = madness.madness_info(user)
-            loss = madness.apply_day(user, tick, check)
-            self._madness_crossings(user, before)
+            eligible = madness.apply_day(user, tick)
+            level = await self._madness_crossings(user, before)
             state = madness.madness_info(user)
             if before.protected_until and tick >= before.protected_until.astimezone(UTC):
                 self._madness_notify(user, 'protection_end', state)
-            if not loss:
+            if not (check and eligible and level == 2):
                 continue
             await user.beyonder.awaitable_attrs.ga
             path = user.beyonder.seq.path
@@ -329,7 +336,7 @@ class BeyonderLogic(ItemLogic):
             result = 'Смертный' if number == 10 else f'{path.name}: {number} последовательность — {path.sequences[number].name}'
             await self._demote(user, path, number, tick=tick)
             self._madness_notify(user, 'loss', state, result)
-            self._madness_crossings(user, state)
+            await self._madness_crossings(user, state)
 
     async def time_info(self, to_raise: bool = False):
         user = await self.get_user(is_raise_not_beyonder=True)
@@ -402,6 +409,7 @@ class BeyonderLogic(ItemLogic):
         old_seq, old_ga = old_beyonder.seq, old_beyonder.ga
         user.beyonder = None
         await self.dao.flush()
+        await madness.sync_stage(BuffEngine(self.dao.session), user)
         await self._record_advancement(user.id, None, operation='kill', old_seq=old_seq, old_ga=old_ga)
         self.botlog.kill(old_beyonder.path_name, old_beyonder.seq.path_id, old_beyonder.seq.number, old_beyonder.seq.id)
         return AnswerBody(

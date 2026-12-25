@@ -3,12 +3,59 @@ from datetime import UTC, datetime, timedelta
 
 from app.db.models.beyonder import PathDB
 from app.db.models.main import UserDB
+from app.logic.buff import BuffEngine
+from app.logic.buff_catalog import CATALOG, BuffDefinition
 from app.validate.api.beyonder import MadnessInfo
 
 
 MEDITATION_PRICE = 100
 CHECK_INTERVAL = 3
 DAY = timedelta(days=1)
+MADNESS = 'madness'
+
+
+@dataclass(frozen=True)
+class MadnessStage:
+    name: str
+    effect: str
+
+
+STAGES = {
+    1: MadnessStage('Предупреждение', 'Достигнуто 80% порога безумия.'),
+    2: MadnessStage('Критическое', 'При проверке каждые три дня возможно понижение, если защита закончилась.'),
+}
+
+
+def describe_stage(value: float) -> str:
+    stage = STAGES[value]
+    return f'{stage.name} — {stage.effect}'
+
+
+CATALOG[MADNESS] = BuffDefinition(
+    key=MADNESS, name='Безумие', description='Стадия зависит от очков безумия и вашей Последовательности.',
+    kind='debuff', bonus='{value}', bonus_formatter=describe_stage,
+    system_source='Безумие', action='madness_day',
+)
+
+
+def stage_level(points: int, threshold: int | None) -> int | None:
+    if threshold is None:
+        return None
+    if points >= threshold:
+        return 2
+    if points * 5 >= threshold * 4:
+        return 1
+    return None
+
+
+async def sync_stage(engine: BuffEngine, user: UserDB) -> int | None:
+    state = madness_info(user)
+    level = stage_level(state.points, state.threshold)
+    grant = await engine.sync_system(user.id, MADNESS, level)
+    if grant is None:
+        return None
+    values, _ = engine.aggregate([grant], {'action': 'madness_day'})
+    return values.get(MADNESS)
 
 
 @dataclass(frozen=True)
@@ -65,7 +112,10 @@ def reset_growth(user: UserDB):
 def madness_info(user: UserDB) -> MadnessInfo:
     rule = RULES[user.beyonder.seq_number if user.beyonder else None]
     bonus = user.madness_bonus if user.beyonder else 0
+    stage = STAGES.get(stage_level(user.madness_points, rule.threshold))
     return MadnessInfo(
+        stage=stage.name if stage else None,
+        effects=[stage.effect] if stage else [],
         points=user.madness_points,
         threshold=rule.threshold,
         daily_growth=rule.growth + bonus,
@@ -76,7 +126,7 @@ def madness_info(user: UserDB) -> MadnessInfo:
     )
 
 
-def apply_day(user: UserDB, tick: datetime, check: bool) -> bool:
+def apply_day(user: UserDB, tick: datetime) -> bool:
     state = madness_info(user)
     user.madness_points = max(0, state.points + state.daily_growth - state.daily_calming)
     if state.threshold is None:
@@ -86,5 +136,4 @@ def apply_day(user: UserDB, tick: datetime, check: bool) -> bool:
     user.madness_protected_until = None
     if user.madness_points < state.threshold:
         user.madness_previous_seq_id = None
-        return False
-    return check
+    return True

@@ -14,6 +14,7 @@ from app.api.endpoints.achievement import achievement_router
 from app.api.endpoints.organ import organ_router
 from app.api.endpoints.newspaper import news_paper_router
 from app.api.endpoints.player import player_router
+from app.api.endpoints.buff import buff_router
 from app.api.endpoints.item import item_router
 from app.api.endpoints.shop import shop_router
 from app.api.endpoints.logs import logs_router
@@ -308,6 +309,7 @@ base_router.include_router(beyonder_router)
 base_router.include_router(organ_router)
 base_router.include_router(player_router)
 base_router.include_router(item_router)
+base_router.include_router(buff_router)
 base_router.include_router(shop_router)
 base_router.include_router(promocode_router)
 base_router.include_router(news_paper_router)

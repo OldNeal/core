@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, Query
 
-from app.api.depends.user import UserId
+from app.api.depends.user import UserId, IsAdmin
 from app.api.depends.session import get_session
 from app.exception import get_exception_codes
 from app.service.promocode import PromoCodeService
+from app.validate.api.exception import BaseExceptionResponse
 from app.validate.api.promocode import (
     AnswerPromoCodeActivation, AnswerPromoCodes, PromoCodeInfo, QueryPromoCodeActivate,
     QueryPromoCodeCreate, QueryPromoCodeSettings, QueryPromoCodeExists, AnswerPromoCodeExists,
@@ -29,13 +30,19 @@ async def promocode_exists(
 @promocode_router.put(
     '/create',
     response_model=PromoCodeInfo,
+    responses={
+        403: {'description': 'Недостаточно прав для создания промокода с эффектами', 'model': BaseExceptionResponse},
+        404: {'description': 'Эффект не найден', 'model': BaseExceptionResponse},
+        422: {'description': 'Некорректная награда', 'model': BaseExceptionResponse},
+    },
 )
 async def promocode_create(
     user_id: UserId,
     query: QueryPromoCodeCreate,
     session=Depends(get_session()),
+    is_admin: IsAdmin = False,
 ):
-    return await PromoCodeService(session, user_id).create(query)
+    return await PromoCodeService(session, user_id, is_admin=is_admin).create(query)
 
 
 @promocode_router.post(
@@ -79,6 +86,12 @@ async def promocode_settings_redact(
 @promocode_router.post(
     '/activate',
     response_model=AnswerPromoCodeActivation,
+    responses={
+        403: {'description': 'Эффект недоступен', 'model': BaseExceptionResponse},
+        404: {'description': 'Эффект или получатель не найден', 'model': BaseExceptionResponse},
+        409: {'description': 'Эффект из этого источника уже действует', 'model': BaseExceptionResponse},
+        422: {'description': 'Некорректная награда', 'model': BaseExceptionResponse},
+    },
 )
 async def promocode_activate(
     user_id: UserId,
