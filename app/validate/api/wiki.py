@@ -1,4 +1,4 @@
-from app.validate.api.base import AnswerBaseBody, datetime, Page
+from app.validate.api.base import AnswerBaseBody, datetime, Page, ForButtons
 from app.db.models.beyonder import SequenceDB, PathDB, GreatAncientDB
 
 class AnswerSeqInfo(AnswerBaseBody):
@@ -32,6 +32,7 @@ class AnswerSeqFullInfo(AnswerSeqInfo):
         return cls(path_name=path_name, seq_id=data.id, number=data.number, name=data.name, path_id=data.path_id)
 
 class AnswerPathFullInfo(AnswerPathInfo):
+    for_buttons: ForButtons | None = None
     ga: AnswerGAInfo
     seqs: list[AnswerSeqInfo]
 

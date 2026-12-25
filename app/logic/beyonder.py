@@ -94,17 +94,26 @@ class BeyonderLogic(ItemLogic):
     async def meditate(self, points: int):
         if points <= 0:
             raise ParametrValidationException()
+        user = await self._lock_action_user()
+        return await self._apply_meditation(user, points, madness.MEDITATION_PRICE)
+
+    async def _lock_action_user(self):
         await self.dao.achievement.lock_history_awards()
         if not await self.dao.user.lock_inventories(self.user_id):
             raise UserDontFind()
-        user = await self.get_user(self.user_id)
-        stacks = []
-        if user.inventory:
-            items = await user.inventory.awaitable_attrs.items
-            stacks = [item for item in items if item.sketch.tag == ACTIVITY_POINTS_TAG]
+        return await self.get_user(self.user_id)
+
+    async def _activity_stacks(self, user: UserDB):
+        if not user.inventory:
+            return []
+        items = await user.inventory.awaitable_attrs.items
+        return [item for item in items if item.sketch.tag == ACTIVITY_POINTS_TAG]
+
+    async def _apply_meditation(self, user: UserDB, points: int, price: int):
+        stacks = await self._activity_stacks(user)
         available = sum(item.quantity for item in stacks)
         removed = min(points, user.madness_points)
-        spent = removed * madness.MEDITATION_PRICE
+        spent = removed * price
         if available < spent:
             raise HaveActivityPointsError()
         await self._take_items(stacks, spent)
@@ -164,7 +173,7 @@ class BeyonderLogic(ItemLogic):
             }
         user.beyonder = await self.dao.beyonder.add(new_bndr)
         await self.dao.flush()
-        await madness.sync_stage(BuffEngine(self.dao.session), user)
+        await madness.sync_daily_effects(BuffEngine(self.dao.session), user)
         self.botlog.drink(path.name, path.id, user.beyonder.seq.number, user.beyonder.seq.id)
         answer = AnswerRedactSeq(
             user=await self.query_body(self.user_id),
@@ -177,6 +186,33 @@ class BeyonderLogic(ItemLogic):
         )
         return answer
   
+    async def promotion_preview(self, path_name: str | None, new_seq_number: int | None):
+        user = await self.get_user(is_raise_not_beyonder=True)
+        if new_seq_number is not None:
+            self.check_permission()
+        else:
+            new_seq_number = user.beyonder.seq_number - 1
+        self.check_exist_seq(new_seq_number)
+        old_path = user.beyonder.seq.path
+        path = await self.dao.path.query_by_name(path_name) if path_name else old_path
+        if path is None:
+            raise DontSearchException(path_name=path_name)
+        before = madness.madness_info(user)
+        changed = path.id != old_path.id
+        points, bonus = madness.path_penalty(madness.path_affinity(old_path, path)) if changed else (0, 0)
+        rule = madness.RULES[new_seq_number]
+        after_points = before.points + points
+        level = madness.stage_level(after_points, rule.threshold)
+        return dict(
+            old_seq=user.beyonder.seq_number, new_seq=new_seq_number,
+            points_before=before.points, points_after=after_points,
+            growth_before=before.daily_growth, growth_after=rule.growth + user.madness_bonus + bonus,
+            calming_before=before.daily_calming, calming_after=rule.calming,
+            threshold_before=before.threshold, threshold_after=rule.threshold,
+            stage_before=before.stage, stage_after=madness.STAGES[level].name if level else None,
+            path_changed=changed,
+        )
+
     async def upseq(self, new_seq_number: int | None = None, path_name: str | None = None):
         await self.dao.achievement.lock_history_awards()
         user = await self.get_user(self.purpose_user_id, is_raise_not_beyonder=True)
@@ -217,6 +253,8 @@ class BeyonderLogic(ItemLogic):
             user.beyonder.seq = new_seq
             user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
         madness.on_promotion(user, old_path, path, old_seq.id, datetime.now(UTC))
+        await self.dao.flush()
+        await madness.sync_rates(BuffEngine(self.dao.session), user)
         await self._madness_crossings(user, before_madness)
         user.beyonder.last_upseq = datetime.now()
         user.beyonder.study_points = 0
@@ -283,6 +321,7 @@ class BeyonderLogic(ItemLogic):
             user.beyonder.study_points = 0
         madness.reset_growth(user)
         await self.dao.flush()
+        await madness.sync_daily_effects(BuffEngine(self.dao.session), user)
         await self._record_advancement(
             user.id, new_seq, operation='down', old_seq=old_seq, old_ga=old_ga,
             occurred_at=tick, note='Безумие' if tick else None,
@@ -316,7 +355,8 @@ class BeyonderLogic(ItemLogic):
     async def madness_day(self, tick: datetime, check: bool):
         for user in await self.dao.beyonder.madness_players():
             before = madness.madness_info(user)
-            eligible = madness.apply_day(user, tick)
+            rates = await madness.daily_rates(BuffEngine(self.dao.session), user)
+            eligible = madness.apply_day(user, tick, rates)
             level = await self._madness_crossings(user, before)
             state = madness.madness_info(user)
             if before.protected_until and tick >= before.protected_until.astimezone(UTC):
@@ -409,7 +449,7 @@ class BeyonderLogic(ItemLogic):
         old_seq, old_ga = old_beyonder.seq, old_beyonder.ga
         user.beyonder = None
         await self.dao.flush()
-        await madness.sync_stage(BuffEngine(self.dao.session), user)
+        await madness.sync_daily_effects(BuffEngine(self.dao.session), user)
         await self._record_advancement(user.id, None, operation='kill', old_seq=old_seq, old_ga=old_ga)
         self.botlog.kill(old_beyonder.path_name, old_beyonder.seq.path_id, old_beyonder.seq.number, old_beyonder.seq.id)
         return AnswerBody(
@@ -440,16 +480,18 @@ class BeyonderLogic(ItemLogic):
             )
 
     async def study_method_action(self, study_points: int):
+        if study_points < 0:
+            raise ParametrValidationException()
         if not await self.dao.user.lock_inventories(self.user_id):
             raise UserDontFind()
-        user = await self.get_user(self.user_id)
+        user = await self.get_user(self.user_id, is_raise_not_beyonder=True)
         if user.inventory is None:
             inventory = InventoryDB()
             user.inventory = inventory
             await self.dao.flush()
         if user.beyonder.ga_id:
             raise SeqDontExistException()
-        if user.beyonder.upseq_date.total_seconds() <= 0:
+        if not user.beyonder.upseq_date or user.beyonder.upseq_date.total_seconds() <= 0:
             raise UpseqError()
         old_time = user.beyonder.next_upseq
         if study_points == 0:
@@ -464,8 +506,7 @@ class BeyonderLogic(ItemLogic):
             operator='-',
             )
         ).to_query(user)
-        await user.inventory.awaitable_attrs.items
-        stacks = [item for item in user.inventory.items if item.sketch.tag == ACTIVITY_POINTS_TAG]
+        stacks = await self._activity_stacks(user)
         old_activity_points = sum(item.quantity for item in stacks)
         if old_activity_points < study_points:
             raise HaveActivityPointsError()

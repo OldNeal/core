@@ -173,6 +173,9 @@ class AnswerBaseInfo(AnswerBody):
         return self
 
 class ForButtons(AnswerBaseBody):
+    is_beyonder: bool = False
+    path_id: int | None = None
+    can_upseq: bool = False
     is_member: bool = False
     is_reader: bool = False
     organ_id: int | None = None

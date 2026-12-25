@@ -74,8 +74,10 @@ def _unique_keys(pairs):
 def load_catalog(path: Path) -> dict[str, BuffDefinition]:
     with path.open(encoding='utf-8') as file:
         settings = CatalogSettings.model_validate(json.load(file, object_pairs_hook=_unique_keys))
-    if 'madness' in settings.effects:
-        raise ValueError('Код madness зарезервирован для системного эффекта')
+    reserved = {'madness', 'madness_growth', 'madness_calming'}
+    conflicts = reserved & settings.effects.keys()
+    if conflicts:
+        raise ValueError(f'Коды системных эффектов зарезервированы: {", ".join(sorted(conflicts))}')
     return {key: effect.definition(key) for key, effect in settings.effects.items()}
 
 

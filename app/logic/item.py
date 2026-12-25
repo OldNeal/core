@@ -12,6 +12,7 @@ from app.exception.item import (
     ItemTransferUnavailableException,
     ItemUseUnavailableException,
 )
+from app.logic.action_catalog import item_actions
 from app.logic.base import BaseLogic, with_user
 from app.logic.buff import BuffEngine, now
 from app.logic.buff_catalog import CATALOG
@@ -26,6 +27,20 @@ from app.validate.api.item import (
     QueryItemUse,
     SendNotificationArguments,
 )
+
+def resolve_item_action(actions: dict, action: str | None) -> str:
+    if action is None:
+        action = next(
+            (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'restore_llm_limit',
+                             'send_notification', 'grant_buff', 'remove_buff') if tag in actions),
+            None,
+        )
+        if action is None and len(actions) == 1:
+            action = next(iter(actions))
+    if action is None or not isinstance(actions.get(action), dict):
+        raise ItemUseUnavailableException()
+    return action
+
 
 @with_user('inventory')
 class ItemLogic(BaseLogic):
@@ -44,7 +59,7 @@ class ItemLogic(BaseLogic):
             emodzi=sketch.emodzi,
             custom_emodzi_id=sketch.custom_emodzi_id,
             data=sketch.data,
-            actions=sketch.actions,
+            actions=item_actions(sketch),
             parameters=ItemLogic.parameters(sketch),
             quantity=quantity,
         )
@@ -234,16 +249,9 @@ class ItemLogic(BaseLogic):
             raise ItemDontFindException()
         if not self.parameters(sketch).usable:
             raise ItemUseUnavailableException()
-        action = query.action
-        if action is None:
-            action = next(
-                (tag for tag in ('restore_activity_limit', 'restore_question_limit', 'restore_llm_limit', 'send_notification', 'grant_buff', 'remove_buff')
-                 if tag in sketch.actions),
-                None,
-            )
-        metadata = sketch.actions.get(action)
-        if not isinstance(metadata, dict):
-            raise ItemUseUnavailableException()
+        actions = item_actions(sketch)
+        action = resolve_item_action(actions, query.action)
+        metadata = actions[action]
         handler = metadata.get('handler', action)
         if handler in ('grant_buff', 'remove_buff'):
             if request_id is None:

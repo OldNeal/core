@@ -1,5 +1,6 @@
 from app.exception.wiki import PathDontEnterFilterException, DontSearchException
 from app.logic.base import BaseLogic
+from app.validate.api.base import ForButtons
 from app.validate.api.wiki import (
     AnswerAllGAInfo,
     AnswerAllGroupInfo,
@@ -37,6 +38,19 @@ class PathLogic(BaseLogic):
         if data is None:
             raise DontSearchException()
         return AnswerPathFullInfo.to_query(data)
+
+    async def path_buttons(self, path_id: int):
+        user = await self.get_user()
+        beyonder = user.beyonder
+        if beyonder is None:
+            return ForButtons()
+        can_upseq = not beyonder.ga_id and (beyonder.upseq_date is None or beyonder.upseq_date.total_seconds() <= 0)
+        if can_upseq and beyonder.seq_number == 1:
+            can_upseq = not await self.dao.beyonder.zero_occupied(path_id)
+        if can_upseq and beyonder.seq_number == 0:
+            path = await self.dao.path.query_by_id(path_id)
+            can_upseq = not await self.dao.beyonder.query_ga_by_ga_id(path.ga_id)
+        return ForButtons(is_beyonder=True, path_id=beyonder.seq.path_id, can_upseq=bool(can_upseq))
 
     async def ga(self, name: str | None = None, id: int | None = None):
         if id is not None:

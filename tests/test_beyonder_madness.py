@@ -12,7 +12,13 @@ from app.db.models.buff import BuffGrantDB
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
 from app.db.models.main import UserDB
 from app.exception.beyonder import HaveActivityPointsError
+from app.logic.action import ActionLogic
+from app.logic.action_catalog import ACTIONS, Action
 from app.logic.beyonder import BeyonderLogic
+from app.logic import beyonder_madness as madness
+from app.logic.buff_catalog import CATALOG, BuffDefinition
+from app.validate.api.action import QueryAction
+from app.validate.api.item import QueryItemUse
 from app.logic.buff import BuffEngine
 from app.validate.api.buff import BuffGrantInput, BuffPage
 from fastapi import HTTPException
@@ -95,6 +101,23 @@ class MadnessTests(unittest.IsolatedAsyncioTestCase):
             info = await BeyonderLogic(session, other).info()
             self.assertEqual((info.beyonder.seq, info.madness.points), (1, 600))
 
+    async def test_promotion_preview_matches_actual_changes(self):
+        user_id = await self.player(6, 1490, bonus=2)
+        async with self.sessions.begin() as session:
+            logic = BeyonderLogic(session, user_id)
+            preview = await logic.promotion_preview('Б0', None)
+            before = await logic.info()
+            self.assertEqual(before.madness.points, 1490)
+            self.assertEqual(preview['points_after'], 1505)
+            self.assertEqual(preview['stage_after'], 'Критическое')
+            await logic.upseq(path_name='Б0')
+            after = await logic.info()
+            self.assertEqual(preview['points_after'], after.madness.points)
+            self.assertEqual(preview['growth_after'], after.madness.daily_growth)
+            self.assertEqual(preview['calming_after'], after.madness.daily_calming)
+            self.assertEqual(preview['threshold_after'], after.madness.threshold)
+            self.assertEqual(preview['stage_after'], after.madness.stage)
+
     async def test_switch_and_rollback(self):
         user_id = await self.player(6, 0)
         await self.advance(0)
@@ -172,6 +195,68 @@ class MadnessTests(unittest.IsolatedAsyncioTestCase):
         with patch('app.redis.message.MessageStore.save_madness_notification', new_callable=AsyncMock) as send:
             await self.advance(2)
             self.assertEqual([call.args[0] for call in send.await_args_list], ['protection_end'])
+
+    async def test_study_preview_returns_current_progress(self):
+        user_id = await self.player(9, 0)
+        async with self.sessions.begin() as session:
+            user = await session.get(UserDB, user_id)
+            user.beyonder.next_upseq = datetime.now() + timedelta(days=1)
+            user.beyonder.study_points = 10
+        async with self.sessions.begin() as session:
+            result = await ActionLogic(session, user_id).execute(
+                QueryAction(code='study_method_action', points=0),
+            )
+            self.assertEqual(result.result.points.study_points.new, 10)
+            self.assertEqual(result.result.time.seconds, 0)
+
+    async def test_item_action_retries_after_last_item_consumed(self):
+        user_id = await self.player(9, 0)
+        async with self.sessions.begin() as session:
+            user = await session.get(UserDB, user_id)
+            sketch = ItemSketchDB(
+                name='Напиток', tag='drink', hash='drink',
+                actions={'drink': {'handler': 'restore_question_limit'}},
+            )
+            stack = ItemDB(sketch=sketch, quantity=1)
+            user.inventory = InventoryDB(items=[stack])
+            await session.flush()
+            query = QueryAction(code='drink', item=QueryItemUse(item_id=sketch.id, stack_id=stack.id))
+        with patch('app.redis.question.QuestionStore.restore_question_attempt', new_callable=AsyncMock) as restore:
+            async with self.sessions.begin() as session:
+                first = await ActionLogic(session, user_id).execute(query, 'drink-1')
+            async with self.sessions.begin() as session:
+                logic = ActionLogic(session, user_id)
+                self.assertEqual(await logic.execute(query, 'drink-1'), first)
+                self.assertEqual(first.result.item.quantity, 0)
+                with self.assertRaises(HTTPException):
+                    await logic.execute(query.model_copy(update={'code': 'other'}), 'drink-1')
+            restore.assert_awaited_once()
+
+    async def test_ability_pays_once_and_rolls_back_rejected_effect(self):
+        user_id = await self.player(9, 0)
+        async with self.sessions.begin() as session:
+            user = await session.get(UserDB, user_id)
+            sketch = ItemSketchDB(name='Очки активности', tag='activity_point', hash='points')
+            user.inventory = InventoryDB(items=[ItemDB(sketch=sketch, quantity=50)])
+        effect = BuffDefinition('focus', 'Фокус', 'Бонус', 'buff', '+{value:g}', action='question_answer')
+        grant = BuffGrantInput(definition='focus', scope='personal', target_id=1, source='ability:focus')
+        ability = Action('ability', 'Фокус', 'Бонус', 'grant_buff', None, [9], 20, grant)
+        query = QueryAction(code='focus')
+        with patch.dict(CATALOG, focus=effect), patch.dict(ACTIONS, focus=ability):
+            async with self.sessions.begin() as session:
+                logic = ActionLogic(session, user_id)
+                self.assertIn('focus', [action.code for action in await logic.list_actions()])
+                first = await logic.execute(query, 'focus-1')
+                self.assertEqual(first.result.buff.target_id, user_id)
+                self.assertEqual(first.result.activity_points, 30)
+            async with self.sessions.begin() as session:
+                retry = await ActionLogic(session, user_id).execute(query, 'focus-1')
+                self.assertEqual(first, retry)
+            with self.assertRaises(HTTPException):
+                async with self.sessions.begin() as session:
+                    await ActionLogic(session, user_id).execute(query, 'focus-2')
+            async with self.sessions.begin() as session:
+                self.assertEqual((await ActionLogic(session, user_id).info()).activity_points, 30)
 
     async def test_meditation_caps_cost_and_preserves_inventory_on_failure(self):
         async with self.sessions.begin() as session:
@@ -281,6 +366,42 @@ class MadnessTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([(r.source, r.magnitude, r.revoked_at) for r in rows],
                              [('Безумие', 1, None)])
             page = await BuffEngine(session).list_user(user_id, None, None, False, 0, 5)
-            effect = BuffPage.model_validate(page).items[0]
+            effect = next(item for item in BuffPage.model_validate(page).items if item.definition == 'madness')
             self.assertEqual((effect.kind, effect.sources[0].scope), ('debuff', 'system'))
             self.assertIn('Предупреждение', effect.bonus)
+
+    async def test_daily_rates_are_granted_on_drink_and_removed_on_kill(self):
+        async with self.sessions.begin() as session:
+            user = UserDB(name='Смертный')
+            session.add(user)
+            await session.flush()
+            user_id = user.id
+        async with self.sessions.begin() as session:
+            logic = BeyonderLogic(session, user_id)
+            await logic.drink('А0')
+            rows = (await session.scalars(select(BuffGrantDB).where(
+                BuffGrantDB.target_id == user_id, BuffGrantDB.revoked_at.is_(None),
+            ))).all()
+            self.assertEqual({r.definition: r.magnitude for r in rows},
+                             {madness.GROWTH: 26, madness.CALMING: 25})
+            await logic.kill()
+            self.assertTrue(all(r.revoked_at is not None for r in rows))
+
+    async def test_rates_follow_sequence_and_are_used_for_daily_change(self):
+        user_id = await self.player(9, 0)
+        with patch('app.db.decor.async_session_maker', self.sessions):
+            await restore_madness_effects()
+            await restore_madness_effects()
+        async with self.sessions.begin() as session:
+            logic = BeyonderLogic(session, user_id, is_admin=True)
+            await logic.upseq(new_seq_number=5)
+            user = await logic.get_user()
+            rows = (await session.scalars(select(BuffGrantDB).where(
+                BuffGrantDB.target_id == user_id, BuffGrantDB.revoked_at.is_(None),
+            ))).all()
+            self.assertEqual({r.definition: r.magnitude for r in rows},
+                             {madness.GROWTH: 21, madness.CALMING: 20})
+            rates = await madness.daily_rates(BuffEngine(session), user)
+            before = user.madness_points
+            madness.apply_day(user, self.start, rates)
+            self.assertEqual(user.madness_points, before + 1)

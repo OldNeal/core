@@ -10,14 +10,17 @@ class PathService(BaseService):
         return await self.logic.seq(name, id)
 
     async def path(self, seq_name: str | None = None, id: int | None = None):
-        return await self.logic.path(seq_name, id)
+        result = await self.logic.path(seq_name, id)
+        if self.logic.user_id is not None:
+            result.for_buttons = await self.logic.path_buttons(result.path_id)
+        return result
 
     async def ga(self, seq_name: str | None = None, id: int | None = None):
         return await self.logic.ga(seq_name, id)
 
     async def group(self, group: str):
         return await self.logic.group(group)
-    
+
 
 
     async def search(self, value: str, page: int | None = None, per_page: int = 5):
@@ -32,7 +35,7 @@ class PathService(BaseService):
 
     async def seqs(self, page: int | None = None, per_page: int = 5):
         return await self.logic.seqs(page, per_page)
-    
+
     async def paths(self, page: int | None = None, per_page: int = 5):
         return await self.logic.paths(page, per_page)
 

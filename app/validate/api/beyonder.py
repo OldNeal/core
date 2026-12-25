@@ -139,3 +139,19 @@ class AdvancementRestoreResult(BaseModel):
 class AdvancementHistory(BaseModel):
     entries: list[AdvancementEntry]
     total: int
+
+
+class PromotionPreview(BaseModel):
+    old_seq: int
+    new_seq: int
+    points_before: int
+    points_after: int
+    growth_before: int
+    growth_after: int
+    calming_before: int
+    calming_after: int
+    threshold_before: int
+    threshold_after: int
+    stage_before: str | None
+    stage_after: str | None
+    path_changed: bool

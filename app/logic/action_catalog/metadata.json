@@ -1,0 +1,18 @@
+{
+  "defaults": {
+    "meditate": {
+      "name": "🧘 Медитация",
+      "description": "Успокойте разум и снизьте безумие за очки активности.",
+      "handler": "meditate",
+      "price": 100
+    },
+    "study_method_action": {
+      "name": "📖 Изучение метода действия",
+      "description": "Изучайте метод действия, чтобы сократить время до продвижения.",
+      "handler": "study_method_action",
+      "price": 1
+    }
+  },
+  "abilities": {},
+  "items": {}
+}

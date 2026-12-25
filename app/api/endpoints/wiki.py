@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 from app.api.depends.session import get_session
+from app.api.depends.user import OptionalUserId
 from app.exception import get_exception_codes
 from app.service.wiki import PathService
 from app.validate.api.wiki import (
@@ -103,9 +104,10 @@ async def get_seq(
 async def get_path(
     name: str | None = Query(None),
     id: int | None = Query(None),
+    user_id: OptionalUserId = None,
     session=Depends(get_session()),
 ):
-    return await PathService(session).path(name, id)
+    return await PathService(session, user_id=user_id).path(name, id)
 
 
 @ga_router.get('', response_model=AnswerGAFullInfo)

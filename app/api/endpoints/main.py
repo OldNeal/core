@@ -5,6 +5,7 @@ from app.validate.api.base import (
     AnswerUsersBody, QueryDiscordServerUpdate, QueryUserUpdate,
 )
 from app.validate.api.achievement import AnswerProfileInfo
+from app.api.endpoints.action import action_router
 from app.api.endpoints.beyonder import beyonder_router
 from app.api.endpoints.wiki import wiki_router
 from app.api.endpoints.stats import stats_router
@@ -305,6 +306,7 @@ base_router.include_router(user_router)
 base_router.include_router(account_link_router)
 base_router.include_router(activity_router)
 base_router.include_router(achievement_router)
+base_router.include_router(action_router)
 base_router.include_router(beyonder_router)
 base_router.include_router(organ_router)
 base_router.include_router(player_router)

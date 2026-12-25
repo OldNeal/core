@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query, Path
 from app.validate.api.beyonder import (
+                                       PromotionPreview,
                                        AnswerTimeInfo, 
                                        AnswerTimeReplace, 
                                        AnswerTimeRedact, 
@@ -53,6 +54,14 @@ async def beyonder_drink(
                 session = Depends(get_session())
                 ):
     return await BeyonderService(session, user_id, purpose_user_id, is_admin).drink(path_name, path_id, seq)
+
+@beyonder_router.get('/upseq/preview', response_model=PromotionPreview)
+async def beyonder_upseq_preview(
+    user_id: UserId, path_name: str | None = None, seq: int | None = None,
+    is_admin: IsAdmin = False, session=Depends(get_session()),
+):
+    return await BeyonderService(session, user_id, is_admin=is_admin).logic.promotion_preview(path_name, seq)
+
 
 @beyonder_router.patch('/upseq', response_model=AnswerRedactSeq)
 async def beyonder_upseq(

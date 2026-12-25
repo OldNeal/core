@@ -3,15 +3,18 @@ from datetime import UTC, datetime, timedelta
 
 from app.db.models.beyonder import PathDB
 from app.db.models.main import UserDB
+from app.logic.action_catalog import ACTIONS
 from app.logic.buff import BuffEngine
 from app.logic.buff_catalog import CATALOG, BuffDefinition
 from app.validate.api.beyonder import MadnessInfo
 
 
-MEDITATION_PRICE = 100
+MEDITATION_PRICE = ACTIONS['meditate'].price
 CHECK_INTERVAL = 3
 DAY = timedelta(days=1)
 MADNESS = 'madness'
+GROWTH = 'madness_growth'
+CALMING = 'madness_calming'
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,37 @@ CATALOG[MADNESS] = BuffDefinition(
     kind='debuff', bonus='{value}', bonus_formatter=describe_stage,
     system_source='Безумие', action='madness_day',
 )
+CATALOG[GROWTH] = BuffDefinition(
+    key=GROWTH, name='Рост безумия', description='Ежедневно увеличивает очки безумия.',
+    kind='debuff', bonus='+{value:g} безумия в день',
+    system_source='Последовательность', action='madness_day',
+)
+CATALOG[CALMING] = BuffDefinition(
+    key=CALMING, name='Успокоение', description='Ежедневно уменьшает очки безумия.',
+    kind='buff', bonus='−{value:g} безумия в день',
+    system_source='Последовательность', action='madness_day',
+)
+
+
+async def sync_rates(engine: BuffEngine, user: UserDB):
+    """Keep the two permanent effects in sync with the current Sequence."""
+    rule = RULES[user.beyonder.seq_number] if user.beyonder else None
+    growth = await engine.sync_system(user.id, GROWTH, rule.growth + user.madness_bonus if rule else None)
+    calming = await engine.sync_system(user.id, CALMING, rule.calming if rule else None)
+    return [grant for grant in (growth, calming) if grant is not None]
+
+
+async def sync_daily_effects(engine: BuffEngine, user: UserDB) -> int | None:
+    await sync_rates(engine, user)
+    return await sync_stage(engine, user)
+
+
+async def daily_rates(engine: BuffEngine, user: UserDB) -> tuple[int, int]:
+    grants = await sync_rates(engine, user)
+    if user.beyonder is None:
+        return 0, RULES[None].calming
+    values, _ = engine.aggregate(grants, {'action': 'madness_day'})
+    return int(values.get(GROWTH, 0)), int(values.get(CALMING, 0))
 
 
 def stage_level(points: int, threshold: int | None) -> int | None:
@@ -126,9 +160,10 @@ def madness_info(user: UserDB) -> MadnessInfo:
     )
 
 
-def apply_day(user: UserDB, tick: datetime) -> bool:
+def apply_day(user: UserDB, tick: datetime, rates: tuple[int, int]) -> bool:
     state = madness_info(user)
-    user.madness_points = max(0, state.points + state.daily_growth - state.daily_calming)
+    growth, calming = rates
+    user.madness_points = max(0, state.points + growth - calming)
     if state.threshold is None:
         return False
     if state.protected_until and tick < state.protected_until.astimezone(UTC):
