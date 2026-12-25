@@ -9,6 +9,8 @@ from .base import BuffDefinition, Policy
 
 
 ANSWER_REWARD_ACTION = 'question_answer'
+MESSAGE_REWARD_ACTION = 'activity_message'
+VOICE_REWARD_ACTION = 'activity_voice'
 MAX_POINTS = 1_000_000
 EffectCode = Annotated[str, Field(pattern=r'^[a-z][a-z0-9_]{0,99}$')]
 SequenceNumber = Annotated[int, Field(ge=-1, le=9)]
@@ -20,7 +22,7 @@ class EffectSettings(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     description: str = Field(min_length=1, max_length=200)
     kind: Literal['buff', 'debuff']
-    action: Literal['question_answer']
+    action: Literal['question_answer', 'activity_message', 'activity_voice', 'activity_limit', 'madness_modifier', 'meditation', 'madness_growth_reduction']
     magnitude: int = Field(default=1, ge=1, le=MAX_POINTS)
     cap: int | None = Field(default=None, ge=1, le=MAX_POINTS)
     same_source: Policy = 'reject'
@@ -39,16 +41,23 @@ class EffectSettings(BaseModel):
         return self
 
     def definition(self, key: str) -> BuffDefinition:
-        condition = 'За правильный ответ'
+        condition = {'question_answer': 'За правильный ответ', 'activity_message': 'За сообщение',
+                     'activity_voice': 'За минуту голосовой активности',
+                     'activity_limit': 'Суточный лимит активности',
+                     'madness_modifier': 'Ежедневное изменение безумия',
+                     'meditation': 'При медитации',
+                     'madness_growth_reduction': 'При ежедневном росте безумия'}[self.action]
         predicate = None
         if self.sequences:
             condition += ' · Последовательности ' + ', '.join(map(str, self.sequences))
             predicate = self.matches_sequence
         sign = '+' if self.kind == 'buff' else '−'
+        unit = {'madness_modifier': 'безумия в день', 'meditation': 'очков снятого безумия',
+                'madness_growth_reduction': '% защиты от роста безумия'}.get(self.action, 'очков активности')
         return BuffDefinition(
             key=key, name=self.name, description=self.description, kind=self.kind,
             action=self.action, condition=condition, predicate=predicate,
-            bonus=sign + '{value:g} очков активности', default_magnitude=self.magnitude,
+            bonus=sign + '{value:g} ' + unit, default_magnitude=self.magnitude,
             scopes=tuple(self.scopes), cap=self.cap, same_source=self.same_source,
             across_sources=self.across_sources,
         )

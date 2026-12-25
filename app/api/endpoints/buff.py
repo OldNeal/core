@@ -9,7 +9,7 @@ from app.api.depends.user import IsAdmin, UserId
 from app.exception import get_exception_codes
 from app.exception.base import UserDontFind
 from app.service.buff import BuffService
-from app.validate.api.buff import BuffCatalogInfo, BuffGrantInput, BuffGrantInfo, BuffGrantPage, BuffPage
+from app.validate.api.buff import BuffCatalogInfo, BuffGrantInput, BuffGrantInfo, BuffGrantPage, BuffInfo, BuffPage
 from app.validate.api.exception import BaseExceptionResponse
 
 
@@ -26,6 +26,14 @@ async def buff_list(
     history: bool = False, page: int = Query(0, ge=0), per_page: int = Query(5, ge=1, le=100),
 ) -> BuffPage:
     return await BuffService(session, user_id).list_user(chat_id, server_id, history, page, per_page)
+
+
+@buff_router.get('/buffs/{definition}', response_model=BuffInfo, responses=NOT_FOUND)
+async def buff_detail(
+    definition: Annotated[str, Path(min_length=1, max_length=100)], user_id: UserId,
+    chat_id: ChatId, session: ReadSession, server_id: ServerId = None, history: bool = False,
+) -> BuffInfo:
+    return await BuffService(session, user_id).get_user_buff(definition, chat_id, server_id, history)
 
 
 @buff_router.post('/admin/buffs/grant', response_model=BuffGrantInfo, responses=NOT_FOUND | {

@@ -9,11 +9,15 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.models.buff import BuffActionDB, BuffGrantDB
-from app.logic.buff import BuffEngine
+from app.db.models.item import ItemDB
+from app.logic.buff import BuffEngine, now
+from app.validate.api.base import AnswerUserBody
 from app.logic.buff_catalog import BuffDefinition, CATALOG
 from app.logic.buff_catalog.catalog import load_catalog
 from app.logic.activity import ActivityLogic
 from app.logic.item import ItemLogic
+from app.exception.item import ItemUseUnavailableException
+from app.service.buff import BuffService
 from app.validate.api.buff import BuffGrantInput, BuffPage
 from app.validate.api.item import AnswerItemChange, QueryItemUse
 
@@ -53,6 +57,61 @@ def engine(monkeypatch):
         monkeypatch.setattr(engine.dao, 'lock', AsyncMock())
         yield engine
     database.dispose()
+
+
+def test_item_modes_and_cooldown_per_instance(engine, monkeypatch):
+    async def scenario():
+        monkeypatch.setattr(BuffEngine, '__init__', lambda self, session: vars(self).update(vars(engine)))
+        clock = [1000]
+        monkeypatch.setattr('app.logic.item.now', lambda: SimpleNamespace(timestamp=lambda: clock[0]))
+        sketch = SimpleNamespace(
+            id=12, name='Test', tag='test', hash='test', data={}, description=None,
+            emodzi=None, custom_emodzi_id=None,
+            parameters={'stackable': False, 'consumable': False, 'cooldown_seconds': 60},
+            actions={
+                'first': {'handler': 'set_mode', 'definition': 'test', 'magnitude': 1},
+                'second': {'handler': 'set_mode', 'definition': 'test', 'magnitude': 2},
+                'off': {'handler': 'disable_mode'},
+            },
+        )
+        stacks = [SimpleNamespace(id=i, quantity=1, data={}, inventory_id=1, sketch_id=12) for i in (3, 4)]
+        logic = ItemLogic.__new__(ItemLogic)
+        logic.user_id = logic.purpose_user_id = 1
+        logic.dao = SimpleNamespace(
+            session=engine.session, flush=engine.session.flush,
+            item_sketch=SimpleNamespace(query_by_id=AsyncMock(return_value=sketch)),
+            user=SimpleNamespace(lock_inventories=AsyncMock(return_value=True)),
+        )
+        logic.get_user = AsyncMock(return_value=SimpleNamespace(inventory=object()))
+        logic._item_stacks = AsyncMock(return_value=stacks)
+        logic.return_query_body = lambda user: AnswerUserBody.model_construct(user_id=1)
+
+        async def use(code, stack_id=3):
+            return await logic.use(QueryItemUse(item_id=12, stack_id=stack_id, action=code))
+
+        await use('first')
+        await use('first', 4)
+        await use('second')
+        active = await engine.dao.personal_grants(1, now())
+        assert {row.source: row.magnitude for row in active} == {'item-mode:3': 2, 'item-mode:4': 1}
+        await use('off')
+        with pytest.raises(ItemUseUnavailableException):
+            await use('first')
+        await use('second', 4)
+        clock[0] += 60
+        await use('first')
+        await use('off', 4)
+        assert stacks[0].quantity == stacks[1].quantity == 1
+        assert stacks[0].data['_item_state']['mode'] == 'first'
+        ItemDB.__table__.create(engine.session.session.get_bind())
+        engine.session.delete = AsyncMock()
+        received = []
+        logic._item_stacks.side_effect = [stacks, received]
+        await logic.move_stacks(SimpleNamespace(id=1), SimpleNamespace(id=2), 12, 1)
+        assert received[0].data['_item_state'] == {'ready_at': clock[0] + 60}
+        assert not await engine.dao.personal_grants(1, now())
+
+    asyncio.run(scenario())
 
 
 def test_catalog_answer_reward(engine, tmp_path, monkeypatch):
@@ -109,6 +168,30 @@ def test_dynamic_scope_and_menu(engine):
     asyncio.run(scenario())
 
 
+def test_buff_detail_respects_context_and_history(engine):
+    async def scenario():
+        service = BuffService(engine.session, 1)
+        grant = await engine.grant(BuffGrantInput(
+            definition='test', scope='chat', target_id=8, source='chat', magnitude=3,
+        ))
+        with pytest.raises(HTTPException) as missing:
+            await service.get_user_buff('test', None, None, False)
+        assert missing.value.status_code == 404
+        detail = await service.get_user_buff('test', 8, None, False)
+        assert detail['bonus'] == '+3'
+        assert detail['sources'][0]['source'] == 'chat'
+        await engine.revoke(grant.id)
+        with pytest.raises(HTTPException):
+            await service.get_user_buff('test', 8, None, False)
+        detail = await service.get_user_buff('test', 8, None, True)
+        assert detail['sources'][0]['status'] == 'revoked'
+        with pytest.raises(HTTPException) as unknown:
+            await service.get_user_buff('unknown', 8, None, True)
+        assert unknown.value.status_code == 404
+
+    asyncio.run(scenario())
+
+
 def test_retry_and_rollback(engine):
     async def scenario():
         session = engine.session.session
@@ -157,5 +240,36 @@ def test_buff_item_retry(engine, monkeypatch):
         with pytest.raises(HTTPException) as error:
             await ItemLogic.use(logic, query.model_copy(update={'quantity': 2}), 'item-request')
         assert error.value.status_code == 409
+
+    asyncio.run(scenario())
+
+
+def test_activity_limit_effects_and_uses(engine):
+    async def scenario():
+        await engine.grant(BuffGrantInput(definition='activity_limit_boost', scope='personal', target_id=1, source='boost'))
+        await engine.grant(BuffGrantInput(definition='activity_limit_penalty', scope='personal', target_id=1, source='penalty', magnitude=500))
+        assert await engine.activity_limit(1, 1200) == 1000
+        assert await engine.activity_limit(1, 100) == 0
+        with pytest.raises(HTTPException) as error:
+            BuffEngine.validate_definition(BuffGrantInput(
+                definition='activity_limit_boost', scope='personal', target_id=1, source='limited', uses=1,
+            ))
+        assert error.value.status_code == 422
+
+    asyncio.run(scenario())
+
+
+def test_answer_buff_and_debuff(engine, monkeypatch):
+    async def scenario():
+        await engine.grant(BuffGrantInput(definition='answer_reward', scope='personal', target_id=1, source='buff', uses=1))
+        await engine.grant(BuffGrantInput(definition='answer_penalty', scope='personal', target_id=1, source='debuff', magnitude=5, uses=1))
+        monkeypatch.setattr('app.logic.base.DAO', lambda session: SimpleNamespace(session=session))
+        monkeypatch.setattr('app.db.dao.buff.BuffDAO.lock', AsyncMock())
+        logic = ActivityLogic(engine.session, user_id=1)
+        logic.get_user = AsyncMock(return_value=SimpleNamespace(id=1))
+        logic._award_answer_points = AsyncMock(side_effect=lambda amount: (amount, amount))
+        assert await logic.get_activity_points_question(10) == (115, 115)
+        assert await logic.get_activity_points_question(10) == (115, 115)
+        assert await logic.get_activity_points_question(11) == (100, 100)
 
     asyncio.run(scenario())

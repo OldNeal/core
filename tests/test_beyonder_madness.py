@@ -405,3 +405,38 @@ class MadnessTests(unittest.IsolatedAsyncioTestCase):
             before = user.madness_points
             madness.apply_day(user, self.start, rates)
             self.assertEqual(user.madness_points, before + 1)
+
+    async def test_manual_madness_effects_apply_and_consume_uses(self):
+        user_id = await self.player(9, 100)
+        async with self.sessions.begin() as session:
+            engine = BuffEngine(session)
+            for definition, magnitude in [('madness_growth_bonus', 7), ('madness_calming_bonus', 4)]:
+                await engine.grant(BuffGrantInput(definition=definition, scope='personal', target_id=user_id,
+                                                  source='test', magnitude=magnitude, uses=1))
+            user = await BeyonderLogic(session, user_id).get_user()
+            self.assertEqual(await madness.daily_rates(engine, user), (33, 29))
+            self.assertEqual(await madness.daily_rates(engine, user), (26, 25))
+
+    async def test_candle_bonus_consumed_after_effective_meditation(self):
+        user_id = await self.player(9, 5)
+        async with self.sessions.begin() as session:
+            user = await session.get(UserDB, user_id)
+            sketch = ItemSketchDB(name='Очки активности', tag='activity_point', hash='candle-points')
+            user.inventory = InventoryDB(items=[ItemDB(sketch=sketch, quantity=300)])
+            await BuffEngine(session).grant(BuffGrantInput(
+                definition='night_candle_calm', scope='personal', target_id=user_id, source='test', uses=1))
+        async with self.sessions.begin() as session:
+            logic = BeyonderLogic(session, user_id)
+            first = await logic.meditate(1)
+            second = await logic.meditate(1)
+            self.assertEqual((first.removed, first.spent, second.removed), (2, 100, 1))
+
+    async def test_amulet_reduces_daily_growth(self):
+        user_id = await self.player(9, 100)
+        async with self.sessions.begin() as session:
+            engine = BuffEngine(session)
+            await engine.grant(BuffGrantInput(
+                definition='clear_mind_amulet', scope='personal', target_id=user_id,
+                source='test', duration_seconds=604800))
+            user = await BeyonderLogic(session, user_id).get_user()
+            self.assertEqual(await madness.daily_rates(engine, user), (20, 25))

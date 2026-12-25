@@ -1,9 +1,11 @@
 from app.constants import MAX_STACK_QUANTITY
 from functools import partial
+from math import ceil
 
 from pydantic import ValidationError
 
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
+from app.db.models.buff import BuffGrantDB
 from app.exception.base import ParametrValidationException, UserDontFind
 from app.exception.item import (
     ItemDontFindException,
@@ -14,7 +16,7 @@ from app.exception.item import (
 )
 from app.logic.action_catalog import item_actions
 from app.logic.base import BaseLogic, with_user
-from app.logic.buff import BuffEngine, now
+from app.logic.buff import BuffEngine, now, status
 from app.logic.buff_catalog import CATALOG
 from app.validate.api.buff import BuffGrantInput
 from app.validate.api.item import (
@@ -27,6 +29,27 @@ from app.validate.api.item import (
     QueryItemUse,
     SendNotificationArguments,
 )
+
+MODE_HANDLERS = {'set_mode', 'disable_mode'}
+
+
+def item_action_reason(stack, parameters, code, handler):
+    if handler in MODE_HANDLERS or parameters.cooldown_seconds:
+        if parameters.stackable or parameters.consumable or stack.quantity != 1:
+            return 'Требуется отдельный многоразовый экземпляр'
+    state = stack.data.get('_item_state', {})
+    mode = state.get('mode')
+    if handler == 'disable_mode':
+        return None if mode else 'Предмет уже выключен'
+    if handler == 'set_mode' and mode:
+        return 'Режим уже включён' if mode == code else None
+    if mode:
+        return 'Сначала выключите предмет'
+    seconds = ceil(state.get('ready_at', 0) - now().timestamp())
+    if seconds > 0:
+        return f'Перезарядка: ещё {seconds} с'
+    return None
+
 
 def resolve_item_action(actions: dict, action: str | None) -> str:
     if action is None:
@@ -46,7 +69,7 @@ def resolve_item_action(actions: dict, action: str | None) -> str:
 class ItemLogic(BaseLogic):
     @staticmethod
     def parameters(sketch: ItemSketchDB) -> ItemParameters:
-        return ItemParameters.model_validate(sketch.parameters or {})
+        return ItemParameters.model_validate(getattr(sketch, 'parameters', None) or {})
 
     @staticmethod
     def item_info(sketch: ItemSketchDB, quantity: int | None = None):
@@ -132,6 +155,9 @@ class ItemLogic(BaseLogic):
                     available=available,
                 )
             new_quantity = available - quantity
+            if not new_quantity and (item.data or {}).get('_item_state', {}).get('mode'):
+                sketch = await self.dao.item_sketch.query_by_id(sketch_id)
+                await self._disable_mode(item, self.parameters(sketch))
             if new_quantity:
                 item.quantity = new_quantity
             else:
@@ -162,6 +188,15 @@ class ItemLogic(BaseLogic):
     async def _credit_item(
         self, stacks: list[ItemDB], inventory_id: int, sketch_id: int, quantity: int, data: dict,
     ):
+        sketch = await self.dao.item_sketch.query_by_id(sketch_id)
+        if not self.parameters(sketch).stackable:
+            if quantity > 10000:
+                raise ParametrValidationException(message='За одну операцию можно добавить не более 10000 нестакаемых предметов')
+            for _ in range(quantity):
+                _, item = await self._change_item_quantity(None, sketch_id, inventory_id, 1, give=True)
+                item.data = dict(data)
+                stacks.append(item)
+            return item
         stack = next((
             item for item in stacks
             if item.data == data and item.quantity + quantity <= MAX_STACK_QUANTITY
@@ -253,7 +288,9 @@ class ItemLogic(BaseLogic):
         action = resolve_item_action(actions, query.action)
         metadata = actions[action]
         handler = metadata.get('handler', action)
-        if handler in ('grant_buff', 'remove_buff'):
+        if handler in MODE_HANDLERS or handler in ('grant_buff', 'remove_buff'):
+            if handler in MODE_HANDLERS and query.action is None:
+                query = query.model_copy(update={'action': action})
             if request_id is None:
                 return await self._use_buff(sketch, query, metadata, handler)
 
@@ -282,12 +319,17 @@ class ItemLogic(BaseLogic):
 
     async def _use_buff(self, sketch, query, metadata, handler):
         engine = BuffEngine(self.dao.session)
+        if handler in MODE_HANDLERS:
+            return await self._switch_mode(sketch, query, metadata, handler, engine)
         result = await self._consume_self(sketch, query.stack_id, query.quantity)
         if handler == 'grant_buff':
             try:
                 data = BuffGrantInput(
                     definition=metadata['definition'], scope='personal',
-                    target_id=self.user_id, source=f'item:{sketch.id}',
+                    target_id=self.user_id, source=(
+                        f'item:{sketch.id}' if ItemLogic.parameters(sketch).stackable
+                        else f'item:{sketch.id}:{query.stack_id}'
+                    ),
                     magnitude=metadata.get('magnitude'),
                     duration_seconds=metadata.get('duration_seconds'), uses=metadata.get('uses'),
                 )
@@ -306,6 +348,7 @@ class ItemLogic(BaseLogic):
                 raise ItemUseUnavailableException()
             rows = await engine.dao.personal_grants(self.user_id, now())
             candidates = [r for r in rows if r.definition in CATALOG
+                and not r.source.startswith('item-mode:')
                 and CATALOG[r.definition].system_source is None
                 and (kind is None or CATALOG[r.definition].kind == kind)
                 and (definitions is None or r.definition in definitions)]
@@ -317,7 +360,7 @@ class ItemLogic(BaseLogic):
                 await engine.revoke(row.id)
         return result
 
-    async def _consume_self(self, sketch: ItemSketchDB, stack_id: int, quantity: int):
+    async def _owned_stack(self, sketch, stack_id, quantity):
         if self.purpose_user_id != self.user_id:
             raise ItemUseUnavailableException(message='Предмет можно использовать только на себе')
         if not await self.dao.user.lock_inventories(self.user_id):
@@ -327,11 +370,67 @@ class ItemLogic(BaseLogic):
         stack = next((stack for stack in stacks if stack.id == stack_id), None)
         if stack is None:
             raise ItemDontFindException()
-        remaining = sum(item.quantity for item in stacks) - quantity
-        await self._take_items([stack], quantity)
-        await self.dao.flush()
+        if stack.quantity < quantity:
+            raise ItemQuantityException(quantity=quantity, available=stack.quantity)
+        return user, stacks, stack
+
+    def _item_result(self, user, sketch, remaining, stack=None):
         body = self.return_query_body(user)
-        return AnswerItemChange(user=body, purpose=body, item=self.item_info(sketch, remaining))
+        item = self.item_info(sketch, remaining)
+        if stack is not None:
+            item.stacks = [InventoryStackInfo.model_validate(stack)]
+        return AnswerItemChange(user=body, purpose=body, item=item)
+
+    async def _disable_mode(self, stack, parameters):
+        state = stack.data['_item_state']
+        grant = await self.dao.session.get(BuffGrantDB, state['grant_id'], with_for_update=True)
+        if grant is not None and grant.source == f'item-mode:{stack.id}' and status(grant) == 'active':
+            await BuffEngine(self.dao.session).revoke(grant.id, item_mode=True)
+        ready_at = now().timestamp() + parameters.cooldown_seconds
+        stack.data = {**stack.data, '_item_state': {'ready_at': ready_at}}
+
+    async def _switch_mode(self, sketch, query, metadata, handler, engine):
+        user, stacks, stack = await self._owned_stack(sketch, query.stack_id, query.quantity)
+        parameters = self.parameters(sketch)
+        reason = item_action_reason(stack, parameters, query.action, handler)
+        if reason:
+            raise ItemUseUnavailableException(message=reason)
+        if handler == 'disable_mode':
+            await self._disable_mode(stack, parameters)
+        else:
+            try:
+                data = BuffGrantInput(
+                    definition=metadata['definition'], scope='personal', target_id=self.user_id,
+                    source=f'item-mode:{stack.id}', magnitude=metadata.get('magnitude'),
+                )
+            except (KeyError, ValidationError) as exc:
+                raise ItemUseUnavailableException() from exc
+            definition, _ = engine.validate_definition(data)
+            if definition.kind != 'buff' or metadata.get('uses') is not None or metadata.get('duration_seconds') is not None:
+                raise ItemUseUnavailableException(message='Для режима нужен постоянный бафф')
+            if stack.data.get('_item_state', {}).get('mode'):
+                await self._disable_mode(stack, parameters)
+            grant = await engine.grant(data, actor_id=self.user_id)
+            stack.data = {**stack.data, '_item_state': {'mode': query.action, 'grant_id': grant.id}}
+        await self.dao.flush()
+        return self._item_result(user, sketch, sum(item.quantity for item in stacks), stack)
+
+    async def _consume_self(self, sketch: ItemSketchDB, stack_id: int, quantity: int):
+        user, stacks, stack = await self._owned_stack(sketch, stack_id, quantity)
+        remaining = sum(item.quantity for item in stacks)
+        parameters = self.parameters(sketch)
+        if parameters.cooldown_seconds or getattr(stack, 'data', {}).get('_item_state'):
+            reason = item_action_reason(stack, parameters, None, None)
+            if reason:
+                raise ItemUseUnavailableException(message=reason)
+        if parameters.cooldown_seconds:
+            ready_at = now().timestamp() + parameters.cooldown_seconds
+            stack.data = {**stack.data, '_item_state': {'ready_at': ready_at}}
+        if parameters.consumable:
+            remaining -= quantity
+            await self._take_items([stack], quantity)
+        await self.dao.flush()
+        return self._item_result(user, sketch, remaining, stack if parameters.cooldown_seconds else None)
 
     async def _eat(self, sketch: ItemSketchDB, stack_id: int, points: int, quantity: int):
         result = await self._consume_self(sketch, stack_id, quantity)

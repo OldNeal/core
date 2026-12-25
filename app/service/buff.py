@@ -1,5 +1,6 @@
 from math import ceil
 
+from fastapi import HTTPException
 from app.exception.base import PermissionException
 from app.logic.buff import BuffEngine, status
 from app.logic.buff_catalog import CATALOG
@@ -19,12 +20,20 @@ class BuffService(BaseService):
     async def list_user(self, chat_id, server_id, history, page, per_page):
         return await self.logic.list_user(self.user_id, chat_id, server_id, history, page, per_page)
 
+    async def get_user_buff(self, definition, chat_id, server_id, history):
+        result = await self.logic.list_user(self.user_id, chat_id, server_id, history, 0, 1, definition)
+        if not result['items']:
+            raise HTTPException(404, 'Эффект не найден')
+        return result['items'][0]
+
     @staticmethod
     def grant_info(row):
-        return BuffGrantInfo.model_validate({**row.model_dump(), 'status': status(row)})
+        return BuffGrantInfo.model_validate({**row.model_dump(), 'revoked_at': row.revoked_at, 'status': status(row)})
 
     async def grant(self, data: BuffGrantInput):
         self.require_admin()
+        if data.source.startswith('item-mode:'):
+            raise HTTPException(422, 'Источник зарезервирован для режимов предметов')
         return self.grant_info(await self.logic.grant(data, actor_id=self.user_id))
 
     async def revoke(self, grant_id: int):

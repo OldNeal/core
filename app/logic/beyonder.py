@@ -14,6 +14,7 @@ from app.logging.beyonder import read_advancement_logs
 from app.validate.api.beyonder import AdvancementRestoreResult, AnswerMeditation
 from app.logic import beyonder_madness as madness
 from app.logic.buff import BuffEngine
+from app.logic.buff_catalog import CATALOG
 from config import admins
 from app.db.models.beyonder import AdvancementDB, GreatAncientDB, PathDB, SequenceDB
 from app.exception.beyonder import SeqDontExistException, UpseqError, UpseqNotComeException, ALreadyBeyonderException, PathDontEnterException, SeqBusyException, HaveActivityPointsError, MethodActionFullStudyError
@@ -117,6 +118,16 @@ class BeyonderLogic(ItemLogic):
         if available < spent:
             raise HaveActivityPointsError()
         await self._take_items(stacks, spent)
+        async def apply_meditation_bonus(values):
+            bonus = sum(int(value) for key, value in values.items() if CATALOG[key].kind == 'buff')
+            extra = min(bonus, max(0, user.madness_points - removed)) if removed else 0
+            return extra, list(values) if extra else []
+
+        await user.awaitable_attrs.member
+        extra = await BuffEngine(self.dao.session)._apply(
+            user.id, 'meditation', apply_meditation_bonus, None, None, None,
+        )
+        removed += extra
         user.madness_points -= removed
         await madness.sync_stage(BuffEngine(self.dao.session), user)
         body = self.return_query_body(user)

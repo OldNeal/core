@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models.item import InventoryDB, ItemDB
+from app.db.models.item import InventoryDB
 from app.db.models.promocode import PromoCodeDB, PromoCodeItemDB, PromoCodeRedemptionDB, PromoCodeBuffDB
 from app.logic.item import ItemLogic
 from app.logic.buff import BuffEngine
@@ -77,6 +77,8 @@ class PromoCodeLogic(BaseLogic):
                 )
                 if item is None:
                     raise ItemDontFindException()
+                if item.data.get('_item_state', {}).get('mode'):
+                    raise PromoCodeSettingsException(message='Сначала выключите предмет')
                 self._check_reward(await self.dao.item_sketch.query_by_id(item.sketch_id))
                 reserved = reward.quantity * query.total_activation_limit
                 if reserved > 2147483647:
@@ -196,16 +198,12 @@ class PromoCodeLogic(BaseLogic):
                 await self.dao.session.flush()
             for reward in promo.items:
                 self._check_reward(reward.sketch)
-                item = await self.dao.promo_code.query_reward_stack_for_update(
+                stacks = await self.dao.promo_code.query_reward_stacks_for_update(
                     inventory.id, reward.sketch_id, reward.data,
                 )
-                if item is None:
-                    self.dao.session.add(ItemDB(
-                        inventory_id=inventory.id, sketch_id=reward.sketch_id,
-                        quantity=reward.quantity, data=dict(reward.data),
-                    ))
-                else:
-                    item.quantity += reward.quantity
+                await ItemLogic(self.dao.session, self.user_id)._credit_item(
+                    stacks, inventory.id, reward.sketch_id, reward.quantity, reward.data,
+                )
             engine = BuffEngine(self.dao.session)
             for reward in sorted(promo.buffs, key=lambda buff: buff.definition):
                 await engine.grant(BuffGrantInput(

@@ -28,6 +28,23 @@ def test_status_transitions():
     assert status(grant(1, 1, revoked_at=datetime.now(timezone.utc))) == 'revoked'
 
 
+def test_grant_info_includes_unset_and_set_revocation():
+    from app.db.models.buff import BuffGrantDB
+    from app.service.buff import BuffService
+
+    row = BuffGrantDB(id=1, definition='test', scope='personal', target_id=1,
+        source='a', magnitude=1, expires_at=None, remaining_uses=None, actor_id=1)
+    assert 'revoked_at' not in row.model_dump()
+    active = BuffService.grant_info(row)
+    assert active.revoked_at is None
+    assert active.status == 'active'
+
+    row.revoked_at = datetime.now(timezone.utc)
+    revoked = BuffService.grant_info(row)
+    assert revoked.revoked_at == row.revoked_at
+    assert revoked.status == 'revoked'
+
+
 def test_aggregation_conditions_cap_and_sources():
     CATALOG['test'] = BuffDefinition('test', 'Test', 'Description', 'buff', '+{value}',
         action='battle', across_sources='add', cap=5)

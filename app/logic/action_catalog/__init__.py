@@ -26,6 +26,7 @@ _ACTION_HANDLERS = {'meditate', 'study_method_action', 'grant_buff'}
 ITEM_HANDLERS = {
     'restore_activity_limit', 'restore_question_limit', 'restore_llm_limit',
     'send_notification', 'grant_buff', 'remove_buff',
+    'set_mode', 'disable_mode',
 }
 _DEFAULT_CODES = {'meditate', 'study_method_action'}
 
@@ -70,10 +71,17 @@ def _item_actions(value, label):
             raise ValueError(f'{label}.{code}: unsupported item handler {handler!r}')
         if not isinstance(metadata.get('button_text'), str) or not metadata['button_text'].strip():
             raise ValueError(f'{label}.{code}: button_text is required')
+        if handler == 'set_mode':
+            if metadata.get('uses') is not None or metadata.get('duration_seconds') is not None:
+                raise ValueError(f'{label}.{code}: modes last until disabled')
+            _buff_settings(metadata, 'item:catalog')
         if handler == 'grant_buff':
             _buff_settings(metadata, 'item:catalog')
         if handler == 'restore_activity_limit' and (type(metadata.get('points')) is not int or metadata['points'] <= 0):
             raise ValueError(f'{label}.{code}: points must be a positive integer')
+    handlers = {meta.get('handler', code) for code, meta in actions.items()}
+    if ('set_mode' in handlers) != ('disable_mode' in handlers):
+        raise ValueError(f'{label}: set_mode and disable_mode must be configured together')
     return actions
 
 

@@ -35,17 +35,17 @@ def describe_stage(value: float) -> str:
 
 
 CATALOG[MADNESS] = BuffDefinition(
-    key=MADNESS, name='Безумие', description='Стадия зависит от очков безумия и вашей Последовательности.',
+    key=MADNESS, name='🌀 Безумие', description='Стадия зависит от очков безумия и вашей Последовательности.',
     kind='debuff', bonus='{value}', bonus_formatter=describe_stage,
     system_source='Безумие', action='madness_day',
 )
 CATALOG[GROWTH] = BuffDefinition(
-    key=GROWTH, name='Рост безумия', description='Ежедневно увеличивает очки безумия.',
+    key=GROWTH, name='📈 Рост безумия', description='Ежедневно увеличивает очки безумия.',
     kind='debuff', bonus='+{value:g} безумия в день',
     system_source='Последовательность', action='madness_day',
 )
 CATALOG[CALMING] = BuffDefinition(
-    key=CALMING, name='Успокоение', description='Ежедневно уменьшает очки безумия.',
+    key=CALMING, name='🧘 Успокоение', description='Ежедневно уменьшает очки безумия.',
     kind='buff', bonus='−{value:g} безумия в день',
     system_source='Последовательность', action='madness_day',
 )
@@ -66,10 +66,23 @@ async def sync_daily_effects(engine: BuffEngine, user: UserDB) -> int | None:
 
 async def daily_rates(engine: BuffEngine, user: UserDB) -> tuple[int, int]:
     grants = await sync_rates(engine, user)
-    if user.beyonder is None:
-        return 0, RULES[None].calming
     values, _ = engine.aggregate(grants, {'action': 'madness_day'})
-    return int(values.get(GROWTH, 0)), int(values.get(CALMING, 0))
+    growth = int(values.get(GROWTH, 0))
+    calming = int(values.get(CALMING, 0)) if user.beyonder else RULES[None].calming
+
+    async def apply_modifiers(modifiers):
+        extra_growth = sum(int(value) for key, value in modifiers.items() if CATALOG[key].kind == 'debuff')
+        extra_calming = sum(int(value) for key, value in modifiers.items() if CATALOG[key].kind == 'buff')
+        return (growth + extra_growth, calming + extra_calming), list(modifiers)
+
+    await user.awaitable_attrs.member
+    growth, calming = await engine._apply(user.id, 'madness_modifier', apply_modifiers, None, None, None)
+
+    async def apply_reduction(modifiers):
+        percent = min(100, sum(int(value) for key, value in modifiers.items() if CATALOG[key].kind == 'buff'))
+        return (growth * (100 - percent) // 100, calming), list(modifiers) if growth else []
+
+    return await engine._apply(user.id, 'madness_growth_reduction', apply_reduction, None, None, None)
 
 
 def stage_level(points: int, threshold: int | None) -> int | None:

@@ -15,6 +15,7 @@ class ItemDAO(BaseDAO[ItemDB]):
             .where(self.model.inventory_id == inventory_id, self.model.sketch_id == sketch_id)
             .order_by(self.model.id)
             .options(*self.load)
+            .execution_options(populate_existing=True)
         )
         return list(await self.session.scalars(query))
 

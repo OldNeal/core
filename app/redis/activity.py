@@ -28,7 +28,7 @@ class ActivityStore(BaseStore):
     async def restore_activity_points_limit(self, user_id: int, points: int, quantity: int = 1) -> int:
         return await self.client.eval("""
             local used = tonumber(redis.call('GET', KEYS[1]) or '0')
-            local capped = math.min(used, tonumber(ARGV[2]))
+            local capped = used
             if capped <= tonumber(ARGV[1]) * (tonumber(ARGV[3]) - 1) then return 0 end
             local restored = math.min(capped, tonumber(ARGV[1]) * tonumber(ARGV[3]))
             if restored > 0 then

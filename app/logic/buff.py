@@ -49,8 +49,10 @@ class BuffEngine:
         if definition.scopes is not None and data.scope not in definition.scopes:
             raise HTTPException(422, 'Эффект недоступен для этого типа получателя')
         magnitude = data.magnitude if data.magnitude is not None else definition.default_magnitude
-        if definition.action == ANSWER_REWARD_ACTION and not (1 <= magnitude <= MAX_POINTS and magnitude % 1 == 0):
+        if definition.action in ('question_answer', 'activity_message', 'activity_voice', 'activity_limit', 'madness_modifier', 'meditation', 'madness_growth_reduction') and not (1 <= magnitude <= MAX_POINTS and magnitude % 1 == 0):
             raise HTTPException(422, f'Укажите целое число очков от 1 до {MAX_POINTS}')
+        if definition.action == 'activity_limit' and data.uses is not None:
+            raise HTTPException(422, 'Для эффекта лимита нельзя указать число применений; задайте срок')
         return definition, magnitude
 
     async def grant(self, data: BuffGrantInput, actor_id=None, quantity: int = 1):
@@ -116,10 +118,12 @@ class BuffEngine:
         await self.session.flush()
         return row
 
-    async def revoke(self, grant_id):
+    async def revoke(self, grant_id, *, item_mode=False):
         row = await self.session.get(BuffGrantDB, grant_id, with_for_update=True)
         if row is None:
             raise HTTPException(404, 'Эффект не найден')
+        if row.source.startswith('item-mode:') and not item_mode:
+            raise HTTPException(403, 'Выключите режим через действие предмета')
         definition = CATALOG.get(row.definition)
         if definition is not None and definition.system_source is not None:
             raise HTTPException(403, 'Системным эффектом нельзя управлять вручную')
@@ -260,12 +264,21 @@ class BuffEngine:
                     row.remaining_uses -= 1
         return result
 
-    async def list_user(self, user_id, chat_id, server_id, history, page, per_page):
+    async def activity_limit(self, user_id: int, base: int) -> int:
+        player = await self._context(user_id, None, None)
+        rows = await self.relevant(player)
+        values, _ = self.aggregate(rows, {**player, 'action': 'activity_limit'})
+        adjustment = sum(int(value) if CATALOG[key].kind == 'buff' else -int(value)
+                         for key, value in values.items())
+        return max(0, base + adjustment)
+
+    async def list_user(self, user_id, chat_id, server_id, history, page, per_page, definition=None):
         player = await self._context(user_id, chat_id, server_id)
         rows = await self.relevant(player, history=history)
         groups = defaultdict(list)
         for row in rows:
-            groups[row.definition].append(row)
+            if definition is None or row.definition == definition:
+                groups[row.definition].append(row)
         items = []
         start = page * per_page
         for key, sources in list(groups.items())[start:start + per_page]:

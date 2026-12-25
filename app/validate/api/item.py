@@ -47,6 +47,9 @@ class ItemParameters(BaseModel):
 
     transferable: bool = True
     usable: bool = True
+    consumable: bool = True
+    stackable: bool = True
+    cooldown_seconds: int = Field(default=0, ge=0, le=2_147_483_647)
     warehouse_deposit_allowed: bool = True
     promocode_allowed: bool = True
 

@@ -39,6 +39,31 @@
       "prices": {
         "chaos_coin": {"chaos_coin": 1}
       }
+    },
+    "night_watch_coffee": {
+      "item": "night_watch_coffee",
+      "prices": {
+        "activity_point": {"activity_point": 80}
+      },
+      "periods": {"day": {"quantity": 3}}
+    },
+    "detective_monocle": {
+      "item": "detective_monocle",
+      "prices": {
+        "activity_point": {"activity_point": 10}
+      }
+    },
+    "night_candle": {
+      "item": "night_candle",
+      "prices": {
+        "activity_point": {"activity_point": 80}
+      }
+    },
+    "clear_mind_amulet": {
+      "item": "clear_mind_amulet",
+      "prices": {
+        "activity_point": {"activity_point": 2000}
+      }
     }
   }
 }

@@ -17,7 +17,8 @@ from app.validate.api.organ import WarehouseTransfer
 class ItemUseQuantityTests(unittest.IsolatedAsyncioTestCase):
     def test_parameters_default_to_allowed(self):
         self.assertEqual(ItemParameters().model_dump(), {
-            'transferable': True, 'usable': True,
+            'transferable': True, 'usable': True, 'consumable': True, 'stackable': True,
+            'cooldown_seconds': 0,
             'warehouse_deposit_allowed': True, 'promocode_allowed': True,
         })
 
@@ -72,6 +73,17 @@ class ItemUseQuantityTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValidationError):
                 QueryItemUse(item_id=1, stack_id=2, quantity=quantity)
 
+    async def test_unstackable_credit_creates_individual_items(self):
+        logic = ItemLogic(AsyncSession(), user_id=1)
+        logic.dao = SimpleNamespace(
+            item_sketch=SimpleNamespace(query_by_id=AsyncMock(return_value=SimpleNamespace(parameters={'stackable': False}))),
+            session=SimpleNamespace(add=lambda item: None),
+        )
+        stacks = []
+        await logic._credit_item(stacks, 1, 2, 3, {'example': 'value'})
+        self.assertEqual([item.quantity for item in stacks], [1, 1, 1])
+        self.assertEqual([item.data for item in stacks], [{'example': 'value'}] * 3)
+
     async def test_selected_stack_must_contain_full_quantity(self):
         logic = ItemLogic(AsyncSession(), user_id=1)
         stack = SimpleNamespace(id=2, quantity=1)
@@ -80,6 +92,25 @@ class ItemUseQuantityTests(unittest.IsolatedAsyncioTestCase):
         logic._item_stacks = AsyncMock(return_value=[stack, SimpleNamespace(id=3, quantity=10)])
         with self.assertRaises(ItemQuantityException):
             await logic._consume_self(SimpleNamespace(id=1), 2, 2)
+
+    async def test_non_consumable_item_keeps_quantity(self):
+        logic = ItemLogic(AsyncSession(), user_id=1)
+        stack = SimpleNamespace(id=2, quantity=3)
+        logic.dao = SimpleNamespace(
+            user=SimpleNamespace(lock_inventories=AsyncMock(return_value=True)),
+            flush=AsyncMock(),
+        )
+        logic.get_user = AsyncMock(return_value=SimpleNamespace(inventory=object()))
+        logic._item_stacks = AsyncMock(return_value=[stack])
+        logic._take_items = AsyncMock()
+        logic.return_query_body = lambda user: None
+        logic.item_info = lambda sketch, quantity: quantity
+        # Inspect the quantity before response validation; inventory is unchanged.
+        from unittest.mock import patch
+        with patch('app.logic.item.AnswerItemChange', side_effect=lambda **kwargs: kwargs):
+            result = await logic._consume_self(SimpleNamespace(id=1, parameters={'consumable': False}), 2, 2)
+        self.assertEqual(result['item'], 3)
+        logic._take_items.assert_not_awaited()
 
     async def test_question_restore_rolls_back_full_quantity(self):
         logic = ItemLogic(AsyncSession(), user_id=1)

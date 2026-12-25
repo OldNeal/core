@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Query
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Query
 
 from app.api.chat_response import ChatResponseRoute
 from app.api.depends.session import get_session
@@ -14,6 +16,11 @@ from app.validate.api.base import (
     AnswerActivityPointsGlobalLimitReset,
 )
 
+ActivityRewardId = Annotated[
+    str | None,
+    Header(convert_underscores=False, pattern='^[0-9a-f]{32}$', description='Идентификатор порции активности для повторного запроса'),
+]
+
 activity_router = APIRouter(
     route_class=ChatResponseRoute,
     prefix='/activity',
@@ -26,12 +33,13 @@ activity_router = APIRouter(
 async def activity_points(
     user_id: UserId,
     message_count: int = Query(1, ge=1),
-    session=Depends(get_session()),
+    activity_reward_id: ActivityRewardId = None,
+    session=Depends(get_session(), scope='function'),
 ):
     return await ActivityService(
         session,
         user_id=user_id,
-    ).get_activity_points_message(message_count)
+    ).get_activity_points_message(message_count, activity_reward_id)
 
 
 @activity_router.patch(
@@ -45,9 +53,10 @@ async def activity_points(
 async def activity_points_voice(
     user_id: UserId,
     voice_minutes: int = Query(..., ge=1, description='Полные минуты голосовой активности Discord'),
-    session=Depends(get_session()),
+    activity_reward_id: ActivityRewardId = None,
+    session=Depends(get_session(), scope='function'),
 ) -> AnswerActivityPoints:
-    return await ActivityService(session, user_id=user_id).get_activity_points_voice(voice_minutes)
+    return await ActivityService(session, user_id=user_id).get_activity_points_voice(voice_minutes, activity_reward_id)
 
 
 @activity_router.get('/points', response_model=AnswerActivityPoints)

@@ -1,3 +1,96 @@
 {
-  "effects": {}
+  "effects": {
+    "night_candle_calm": {
+      "name": "🕯️ Покой под покровом ночи",
+      "description": "Следующая медитация снимает дополнительное очко безумия.",
+      "kind": "buff", "action": "meditation", "magnitude": 1,
+      "scopes": ["personal"], "same_source": "refresh"
+    },
+    "clear_mind_amulet": {
+      "name": "🧿 Ясность разума",
+      "description": "Уменьшает ежедневный прирост безумия на 20%.",
+      "kind": "buff", "action": "madness_growth_reduction", "magnitude": 20,
+      "cap": 100, "scopes": ["personal"], "same_source": "refresh"
+    },
+    "madness_growth_bonus": {
+      "name": "📈 Усиление безумия",
+      "description": "Ежедневно увеличивает очки безумия.",
+      "kind": "debuff",
+      "action": "madness_modifier",
+      "magnitude": 10,
+      "same_source": "refresh"
+    },
+    "madness_calming_bonus": {
+      "name": "🧘 Дополнительное успокоение",
+      "description": "Ежедневно уменьшает очки безумия.",
+      "kind": "buff",
+      "action": "madness_modifier",
+      "magnitude": 10,
+      "same_source": "refresh"
+    },
+    "message_reward": {
+      "name": "💬 Красноречие",
+      "description": "Увеличивает награду за сообщения.",
+      "kind": "buff",
+      "action": "activity_message",
+      "magnitude": 5,
+      "same_source": "refresh"
+    },
+    "voice_reward": {
+      "name": "🎙️ Голос сообщества",
+      "description": "Увеличивает награду за голосовую активность.",
+      "kind": "buff",
+      "action": "activity_voice",
+      "magnitude": 3,
+      "same_source": "refresh"
+    },
+    "answer_reward": {
+      "name": "📚 Хорошая память",
+      "description": "Увеличивает награду за правильный ответ.",
+      "kind": "buff",
+      "action": "question_answer",
+      "magnitude": 20,
+      "same_source": "refresh"
+    },
+    "answer_penalty": {
+      "name": "🌫️ Рассеянность",
+      "description": "Уменьшает награду за правильный ответ.",
+      "kind": "debuff",
+      "action": "question_answer",
+      "magnitude": 20,
+      "same_source": "refresh"
+    },
+    "message_penalty": {
+      "name": "🤐 Косноязычие",
+      "description": "Уменьшает награду за сообщения.",
+      "kind": "debuff",
+      "action": "activity_message",
+      "magnitude": 5,
+      "same_source": "refresh"
+    },
+    "voice_penalty": {
+      "name": "🔇 Усталый голос",
+      "description": "Уменьшает награду за голосовую активность.",
+      "kind": "debuff",
+      "action": "activity_voice",
+      "magnitude": 3,
+      "same_source": "refresh"
+    },
+    "activity_limit_boost": {
+      "name": "🔋 Запас энергии",
+      "description": "Увеличивает суточный лимит награды за сообщения и голосовую активность.",
+      "kind": "buff",
+      "action": "activity_limit",
+      "magnitude": 300,
+      "same_source": "refresh"
+    },
+    "activity_limit_penalty": {
+      "name": "🪫 Истощение",
+      "description": "Уменьшает суточный лимит награды за сообщения и голосовую активность.",
+      "kind": "debuff",
+      "action": "activity_limit",
+      "magnitude": 300,
+      "same_source": "refresh"
+    }
+  }
 }

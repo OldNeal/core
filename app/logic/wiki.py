@@ -117,6 +117,8 @@ class PathLogic(BaseLogic):
 
     async def seq_by_path_id(self, path_id: int, number: int):
         data = await self.dao.sequence.query_by_path_id(path_id, number)
+        if data is None:
+            raise DontSearchException()
         return AnswerSeqFullInfo.to_query(data)
 
     async def seqs_by_path_id(self, path_id: int, page: int | None = None, per_page: int = 5):
