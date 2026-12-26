@@ -259,6 +259,25 @@ def test_activity_limit_effects_and_uses(engine):
     asyncio.run(scenario())
 
 
+def test_activity_reward_preview_respects_effects_without_consuming_uses(engine):
+    async def scenario():
+        grant = await engine.grant(BuffGrantInput(
+            definition='message_reward', scope='personal', target_id=1, source='buff', uses=1,
+        ))
+        await engine.grant(BuffGrantInput(
+            definition='message_penalty', scope='personal', target_id=1, source='penalty', magnitude=3,
+        ))
+        assert await engine.activity_amount(1, 'activity_message', 10) == 12
+        assert await engine.activity_amount(1, 'activity_voice', 5) == 5
+        assert grant.remaining_uses == 1
+        assert await engine.activity_amount(1, 'activity_message', 0) == 2
+        grant.remaining_uses = 0
+        await engine.session.flush()
+        assert await engine.activity_amount(1, 'activity_message', 1) == 0
+
+    asyncio.run(scenario())
+
+
 def test_answer_buff_and_debuff(engine, monkeypatch):
     async def scenario():
         await engine.grant(BuffGrantInput(definition='answer_reward', scope='personal', target_id=1, source='buff', uses=1))

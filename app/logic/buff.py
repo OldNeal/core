@@ -34,6 +34,12 @@ def _bonus(definition, magnitude):
     return definition.bonus.format(value=magnitude)
 
 
+def activity_effect_amount(base, values):
+    adjustment = sum(int(value) if CATALOG[key].kind == 'buff' else -int(value)
+                     for key, value in values.items())
+    return max(0, base + adjustment)
+
+
 class BuffEngine:
     def __init__(self, session):
         self.session = session
@@ -264,13 +270,14 @@ class BuffEngine:
                     row.remaining_uses -= 1
         return result
 
-    async def activity_limit(self, user_id: int, base: int) -> int:
+    async def activity_amount(self, user_id: int, action: str, base: int) -> int:
         player = await self._context(user_id, None, None)
         rows = await self.relevant(player)
-        values, _ = self.aggregate(rows, {**player, 'action': 'activity_limit'})
-        adjustment = sum(int(value) if CATALOG[key].kind == 'buff' else -int(value)
-                         for key, value in values.items())
-        return max(0, base + adjustment)
+        values, _ = self.aggregate(rows, {**player, 'action': action})
+        return activity_effect_amount(base, values)
+
+    async def activity_limit(self, user_id: int, base: int) -> int:
+        return await self.activity_amount(user_id, 'activity_limit', base)
 
     async def list_user(self, user_id, chat_id, server_id, history, page, per_page, definition=None):
         player = await self._context(user_id, chat_id, server_id)

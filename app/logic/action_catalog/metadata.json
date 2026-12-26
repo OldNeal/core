@@ -4,7 +4,7 @@
       "name": "🧘 Медитация",
       "description": "Успокойте разум и снизьте безумие за очки активности.",
       "handler": "meditate",
-      "price": 100
+      "price": 50
     },
     "study_method_action": {
       "name": "📖 Изучение метода действия",

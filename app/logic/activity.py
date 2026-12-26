@@ -7,7 +7,7 @@ from app.constants import ACTIVITY_POINTS_MESSAGE
 from app.logging.achievement import ANSWER_REWARD, MESSAGE_REWARD
 from app.logic.achievement import AchievementLogic
 from app.logic.base import with_user
-from app.logic.buff import BuffEngine
+from app.logic.buff import BuffEngine, activity_effect_amount
 from app.logic.buff_catalog import ANSWER_REWARD_ACTION, CATALOG
 from app.logic.item import ItemLogic
 from app.redis.activity import GET_ACTIVITY_POINTS_LIMIT_MESSAGE
@@ -137,9 +137,9 @@ class ActivityLogic(ItemLogic):
 
     async def _award_activity_effects(self, action, count, base, credit):
         async def award(effects):
-            bonus = sum(int(value) if CATALOG[key].kind == 'buff' else -int(value)
-                        for key, value in effects.items())
-            amount = max(0, base + bonus) * count
+            effective = activity_effect_amount(base, effects)
+            bonus = effective - base
+            amount = effective * count
             points = await self._reserve_daily_activity_points(amount, allow_partial=True)
             result = await credit(count, points)
             base_points = base * count * settings.activity_points_factor
@@ -209,6 +209,9 @@ class ActivityLogic(ItemLogic):
     async def get_activity_points_limit(self):
         used, ttl = await self.store.activity.get_activity_points_limit(self.user_id)
         limit = await self._activity_limit()
+        message_points = await BuffEngine(self.dao.session).activity_amount(
+            self.user_id, 'activity_message', ACTIVITY_POINTS_MESSAGE,
+        )
         return AnswerActivityPointsLimit(
             user=self.return_query_body(self.user),
             purpose=self.return_query_body(self.user),
@@ -216,5 +219,5 @@ class ActivityLogic(ItemLogic):
             limit=limit,
             remaining=max(0, limit - used),
             ttl=ttl,
-            points_per_message=ACTIVITY_POINTS_MESSAGE * settings.activity_points_factor,
+            points_per_message=message_points * settings.activity_points_factor,
         )

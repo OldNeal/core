@@ -12,12 +12,18 @@ from app.logic.buff import BuffEngine
 
 
 @get_dao()
-async def restore_madness_effects(*, dao: DAO):
+async def restore_madness_effects(*, dao: DAO, progress=None):
     """Восстановить эффекты безумия для существующих игроков."""
     await dao.achievement.lock_history_awards()
     engine = BuffEngine(dao.session)
-    for user in await dao.beyonder.madness_players():
+    users = (await dao.beyonder.madness_players()).all()
+    total = len(users)
+    if progress is not None:
+        progress(0, total)
+    for index, user in enumerate(users, 1):
         await madness.sync_daily_effects(engine, user)
+        if progress is not None:
+            progress(index, total)
 
 
 @get_dao(transaction_callbacks=True)
