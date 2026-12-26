@@ -139,7 +139,8 @@ class ActivityLogic(ItemLogic):
         async def award(effects):
             effective = activity_effect_amount(base, effects)
             bonus = effective - base
-            amount = effective * count
+            # Activity points are whole numbers; round down only after the batch.
+            amount = int(effective * count)
             points = await self._reserve_daily_activity_points(amount, allow_partial=True)
             result = await credit(count, points)
             base_points = base * count * settings.activity_points_factor

@@ -46,6 +46,7 @@ class ItemParameters(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
 
     transferable: bool = True
+    player_transfer_allowed: bool = True
     usable: bool = True
     consumable: bool = True
     stackable: bool = True

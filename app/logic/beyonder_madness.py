@@ -134,17 +134,18 @@ def path_affinity(old: PathDB, new: PathDB) -> int:
     return 95 if old.ga_id == new.ga_id else 1
 
 
-def path_penalty(affinity: int) -> tuple[int, int]:
+def path_penalty(affinity: int, sequence: int = 9) -> tuple[int, int]:
     # Кривая даёт 15/1 при 95% и 3000/250 при 1%.
     factor = ((100 - affinity) / 99) ** 1.77
-    return round(3000 * factor), round(250 * factor)
+    multiplier = (10 - max(0, min(9, sequence))) / 10
+    return round(3000 * factor * multiplier), round(250 * factor * multiplier)
 
 
-def on_promotion(user: UserDB, old_path: PathDB, new_path: PathDB, old_seq_id: int, now: datetime):
+def on_promotion(user: UserDB, old_path: PathDB, new_path: PathDB, old_seq_id: int, now: datetime, affinity: int, sequence: int):
     user.madness_protected_until = now + DAY
     user.madness_previous_seq_id = None
     if old_path.id != new_path.id:
-        points, bonus = path_penalty(path_affinity(old_path, new_path))
+        points, bonus = path_penalty(affinity, sequence)
         user.madness_points += points
         user.madness_bonus += bonus
         user.madness_previous_seq_id = old_seq_id

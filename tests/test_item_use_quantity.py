@@ -17,7 +17,7 @@ from app.validate.api.organ import WarehouseTransfer
 class ItemUseQuantityTests(unittest.IsolatedAsyncioTestCase):
     def test_parameters_default_to_allowed(self):
         self.assertEqual(ItemParameters().model_dump(), {
-            'transferable': True, 'usable': True, 'consumable': True, 'stackable': True,
+            'transferable': True, 'player_transfer_allowed': True, 'usable': True, 'consumable': True, 'stackable': True,
             'cooldown_seconds': 0,
             'warehouse_deposit_allowed': True, 'promocode_allowed': True,
         })
@@ -33,7 +33,7 @@ class ItemUseQuantityTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_disabled_transfer_including_letter(self):
         logic = ItemLogic(AsyncSession(), user_id=1, purpose_user_id=2)
-        sketch = SimpleNamespace(parameters={'transferable': False})
+        sketch = SimpleNamespace(parameters={'player_transfer_allowed': False})
         logic.dao = SimpleNamespace(
             user=SimpleNamespace(lock_inventories=AsyncMock(return_value=True)),
             item_sketch=SimpleNamespace(query_by_id=AsyncMock(return_value=sketch)),

@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, Integer, ARRAY, BigInteger, DateTime, Index
+from sqlalchemy import ForeignKey, Integer, ARRAY, BigInteger, DateTime, Index, CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from decimal import Decimal, ROUND_HALF_DOWN
 from app.db.base import Base
@@ -66,6 +66,18 @@ class PathDB(Base):
     def model_dump(self):
         return {'name':self.name} | super().model_dump()
     
+class PathAffinityDB(Base):
+    __table_args__ = (
+        CheckConstraint('path_id < other_path_id', name='ck_path_affinity_order'),
+        CheckConstraint('percent >= 0 AND percent <= 100', name='ck_path_affinity_percent'),
+        UniqueConstraint('path_id', 'other_path_id', name='uq_path_affinity_pair'),
+    )
+
+    path_id: Mapped[int] = mapped_column(ForeignKey('PathDB.id', ondelete='CASCADE'))
+    other_path_id: Mapped[int] = mapped_column(ForeignKey('PathDB.id', ondelete='CASCADE'))
+    percent: Mapped[int]
+
+
 class GreatAncientDB(Base):
     name: Mapped[str]
     group: Mapped[str]

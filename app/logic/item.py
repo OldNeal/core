@@ -478,7 +478,7 @@ class ItemLogic(BaseLogic):
             sketch = await self.dao.item_sketch.query_by_id(item_id)
         if sketch is None:
             raise ItemDontFindException()
-        if not self.parameters(sketch).transferable:
+        if not (self.parameters(sketch).transferable and self.parameters(sketch).player_transfer_allowed):
             raise ItemTransferUnavailableException()
         if use is not None:
             try:

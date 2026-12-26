@@ -56,7 +56,7 @@ class ActionLogic(BeyonderLogic):
                 handler = metadata.get('handler', code)
                 if handler not in ITEM_HANDLERS:
                     continue
-                if handler == 'send_notification' and not parameters.transferable:
+                if handler == 'send_notification' and not (parameters.transferable and parameters.player_transfer_allowed):
                     continue
                 reason = None if handler == 'send_notification' else item_action_reason(
                     stack, parameters, code, handler,

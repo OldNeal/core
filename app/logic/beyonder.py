@@ -8,6 +8,7 @@ from functools import partial
 from collections import defaultdict
 
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
 
 from app.exception.beyonder import AdvancementAlreadyRestored
 from app.logging.beyonder import read_advancement_logs
@@ -16,7 +17,7 @@ from app.logic import beyonder_madness as madness
 from app.logic.buff import BuffEngine
 from app.logic.buff_catalog import CATALOG
 from config import admins
-from app.db.models.beyonder import AdvancementDB, GreatAncientDB, PathDB, SequenceDB
+from app.db.models.beyonder import AdvancementDB, GreatAncientDB, PathDB, PathAffinityDB, SequenceDB
 from app.exception.beyonder import SeqDontExistException, UpseqError, UpseqNotComeException, ALreadyBeyonderException, PathDontEnterException, SeqBusyException, HaveActivityPointsError, MethodActionFullStudyError
 from app.exception.wiki import DontSearchException
 from app.validate.api.beyonder import (AnswerTimeReplace, 
@@ -197,6 +198,15 @@ class BeyonderLogic(ItemLogic):
         )
         return answer
   
+    async def _path_affinity(self, old_path, new_path):
+        if old_path.id == new_path.id:
+            return 100
+        first, second = sorted((old_path.id, new_path.id))
+        percent = await self.dao.session.scalar(select(PathAffinityDB.percent).where(
+            PathAffinityDB.path_id == first, PathAffinityDB.other_path_id == second,
+        ))
+        return percent if percent is not None else madness.path_affinity(old_path, new_path)
+
     async def promotion_preview(self, path_name: str | None, new_seq_number: int | None):
         user = await self.get_user(is_raise_not_beyonder=True)
         if new_seq_number is not None:
@@ -210,7 +220,7 @@ class BeyonderLogic(ItemLogic):
             raise DontSearchException(path_name=path_name)
         before = madness.madness_info(user)
         changed = path.id != old_path.id
-        points, bonus = madness.path_penalty(madness.path_affinity(old_path, path)) if changed else (0, 0)
+        points, bonus = madness.path_penalty(await self._path_affinity(old_path, path), new_seq_number) if changed else (0, 0)
         rule = madness.RULES[new_seq_number]
         after_points = before.points + points
         level = madness.stage_level(after_points, rule.threshold)
@@ -263,7 +273,8 @@ class BeyonderLogic(ItemLogic):
             new_seq = path.sequences.get(new_seq_number)
             user.beyonder.seq = new_seq
             user.beyonder.next_upseq = await self.get_upseq_time(new_seq_number, path.ga_id)
-        madness.on_promotion(user, old_path, path, old_seq.id, datetime.now(UTC))
+        madness.on_promotion(user, old_path, path, old_seq.id, datetime.now(UTC),
+                             await self._path_affinity(old_path, path), new_seq_number)
         await self.dao.flush()
         await madness.sync_rates(BuffEngine(self.dao.session), user)
         await self._madness_crossings(user, before_madness)

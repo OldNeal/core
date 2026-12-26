@@ -9,8 +9,25 @@ from app.db.models.buff import BuffActionDB, BuffGrantDB
 from app.db.models.main import ChatDB, DsServerDB, UserDB
 from app.db.models.organ import OrganDB
 from app.exception.base import UserDontFind
-from app.logic.buff_catalog import ANSWER_REWARD_ACTION, CATALOG, MAX_POINTS
+from app.logic.buff_catalog import ANSWER_REWARD_ACTION, BuffDefinition, CATALOG, MAX_POINTS
 from app.validate.api.buff import BuffGrantInput
+
+NEW_YEAR_START = datetime(2026, 12, 28, tzinfo=timezone.utc)
+NEW_YEAR_END = datetime(2027, 1, 12, tzinfo=timezone.utc)
+NEW_YEAR_EFFECTS = {
+    'new_year_message': ('activity_message', 5),
+    'new_year_voice': ('activity_voice', 2.5),
+    'new_year_answer': ('question_answer', 50),
+    'new_year_limit': ('activity_limit', 600),
+}
+for _key, (_action, _magnitude) in NEW_YEAR_EFFECTS.items():
+    CATALOG[_key] = BuffDefinition(
+        key=_key, name='🎄 Новогодний подарок',
+        description='Новогодний бонус к наградам и суточному лимиту активности.',
+        kind='buff', bonus='+{value:g} очков активности', action=_action,
+        condition='Новогодний бонус', system_source='new_year_2027',
+        default_magnitude=_magnitude, scopes=('global',),
+    )
 
 
 def now():
@@ -35,9 +52,10 @@ def _bonus(definition, magnitude):
 
 
 def activity_effect_amount(base, values):
-    adjustment = sum(int(value) if CATALOG[key].kind == 'buff' else -int(value)
+    adjustment = sum(value if CATALOG[key].kind == 'buff' else -value
                      for key, value in values.items())
-    return max(0, base + adjustment)
+    amount = max(0, base + adjustment)
+    return int(amount) if amount % 1 == 0 else amount
 
 
 class BuffEngine:
@@ -180,7 +198,14 @@ class BuffEngine:
         }
 
     async def relevant(self, player, history=False, lock=False):
-        rows = await self.dao.relevant(player, CATALOG, now(), history)
+        at = now()
+        rows = list(await self.dao.relevant(player, CATALOG, at, history))
+        if not history and NEW_YEAR_START <= at < NEW_YEAR_END:
+            rows.extend(SimpleNamespace(
+                id=-index, definition=key, scope='global', target_id=None,
+                source='new_year_2027', magnitude=magnitude, expires_at=NEW_YEAR_END,
+                remaining_uses=None, revoked_at=None,
+            ) for index, (key, (_, magnitude)) in enumerate(NEW_YEAR_EFFECTS.items(), 1))
         if lock:
             # Only personal grants can carry uses. Shared grants are read-only here.
             personal_ids = [r.id for r in rows if r.remaining_uses is not None]
