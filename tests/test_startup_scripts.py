@@ -1,8 +1,13 @@
 import unittest
+from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
 from app import startup_scripts
+from app.logic.organ_quest import MOSCOW
 from app.redis.base import lifespan
+from app.service import scheduler
 
 
 class StartupScriptsTests(unittest.IsolatedAsyncioTestCase):
@@ -10,6 +15,26 @@ class StartupScriptsTests(unittest.IsolatedAsyncioTestCase):
         patcher = patch.object(startup_scripts.settings, 'STARTUP_SCRIPT_ARGS', '{}')
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    async def test_scheduler_prepares_week_before_serving_and_stops_on_exit(self):
+        jobs = AsyncIOScheduler()
+        with patch('app.redis.base.AsyncIOScheduler', return_value=jobs), \
+             patch('app.redis.base.run_startup_scripts', new_callable=AsyncMock), \
+             patch('app.redis.base.redis_client.aclose', new_callable=AsyncMock), \
+             patch.object(scheduler, 'restore_madness_effects', new_callable=AsyncMock), \
+             patch.object(scheduler, 'catch_up_madness', new_callable=AsyncMock) as madness, \
+             patch.object(scheduler, 'pay_last_week', new_callable=AsyncMock) as payout, \
+             patch.object(scheduler, 'prepare_organ_quest', new_callable=AsyncMock) as quest:
+            async with lifespan(object()):
+                quest.assert_awaited_once()
+                madness.assert_awaited_once()
+                payout.assert_awaited_once()
+                self.assertTrue(jobs.running)
+                trigger = jobs.get_job('core_organ_quest').trigger
+                sunday = datetime(2026, 12, 27, 23, 59, 59, tzinfo=MOSCOW)
+                self.assertEqual(trigger.get_next_fire_time(None, sunday), datetime(2026, 12, 28, tzinfo=MOSCOW))
+                self.assertEqual(jobs.get_job('core_madness').trigger.interval.total_seconds(), 30)
+            self.assertFalse(jobs.running)
 
     async def test_runs_in_order_before_serving_and_closes_redis(self):
         events = []

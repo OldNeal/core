@@ -1,7 +1,9 @@
-from app.constants import MAX_STACK_QUANTITY
+from app.constants import MAX_STACK_QUANTITY, ORGAN_POINTS_TAG
+from datetime import timedelta
 from functools import partial
 from math import ceil
 
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
@@ -16,7 +18,7 @@ from app.exception.item import (
 )
 from app.logic.action_catalog import item_actions
 from app.logic.base import BaseLogic, with_user
-from app.logic.buff import BuffEngine, now, status
+from app.logic.buff import BuffEngine, as_utc, now, status
 from app.logic.buff_catalog import CATALOG
 from app.validate.api.buff import BuffGrantInput
 from app.validate.api.item import (
@@ -31,6 +33,20 @@ from app.validate.api.item import (
 )
 
 MODE_HANDLERS = {'set_mode', 'disable_mode'}
+CLARITY_COOLDOWN = timedelta(days=7)
+
+
+def special_action_reason(user, handler, metadata):
+    if handler == 'grant_buff' and metadata.get('scope') == 'organization' and not user.member:
+        return 'Требуется членство в организации'
+    if handler == 'reduce_madness':
+        if not user.madness_points:
+            return 'Нет очков безумия'
+        if user.clarity_ready_at:
+            ready_at = as_utc(user.clarity_ready_at)
+            if ready_at > now():
+                return f'Настой можно применить снова {ready_at:%d.%m.%Y в %H:%M} UTC'
+    return None
 
 
 def item_action_reason(stack, parameters, code, handler):
@@ -233,6 +249,8 @@ class ItemLogic(BaseLogic):
         if sketch is None:
             raise ItemDontFindException()
 
+        if give and sketch.tag == ORGAN_POINTS_TAG:
+            raise ItemTransferUnavailableException(message='Очки организации выдаются только на склад')
         inventory = purpose.inventory
         if inventory is None:
             if not give:
@@ -288,7 +306,7 @@ class ItemLogic(BaseLogic):
         action = resolve_item_action(actions, query.action)
         metadata = actions[action]
         handler = metadata.get('handler', action)
-        if handler in MODE_HANDLERS or handler in ('grant_buff', 'remove_buff'):
+        if handler in MODE_HANDLERS or handler in ('grant_buff', 'remove_buff', 'reduce_madness'):
             if handler in MODE_HANDLERS and query.action is None:
                 query = query.model_copy(update={'action': action})
             if request_id is None:
@@ -321,6 +339,8 @@ class ItemLogic(BaseLogic):
         engine = BuffEngine(self.dao.session)
         if handler in MODE_HANDLERS:
             return await self._switch_mode(sketch, query, metadata, handler, engine)
+        if handler == 'reduce_madness' or (handler == 'grant_buff' and metadata.get('scope') == 'organization'):
+            return await self._use_special_item(sketch, query, metadata, handler, engine)
         result = await self._consume_self(sketch, query.stack_id, query.quantity)
         if handler == 'grant_buff':
             try:
@@ -360,12 +380,53 @@ class ItemLogic(BaseLogic):
                 await engine.revoke(row.id)
         return result
 
-    async def _owned_stack(self, sketch, stack_id, quantity):
+    async def _use_special_item(self, sketch, query, metadata, handler, engine):
+        if handler == 'reduce_madness' and query.quantity != 1:
+            raise ItemUseUnavailableException(message='За раз можно выпить только один настой')
+        user, stacks, stack = await self._owned_stack(sketch, query.stack_id, query.quantity, refresh=True)
+        parameters = self.parameters(sketch)
+        reason = item_action_reason(stack, parameters, query.action, handler)
+        reason = reason or special_action_reason(user, handler, metadata)
+        if reason:
+            raise ItemUseUnavailableException(message=reason)
+        if not parameters.consumable:
+            raise ItemUseUnavailableException()
+
+        if handler == 'reduce_madness':
+            from app.logic.beyonder_madness import sync_stage
+
+            user.madness_points = max(0, user.madness_points - 5)
+            user.clarity_ready_at = now() + CLARITY_COOLDOWN
+            await sync_stage(engine, user)
+        else:
+            try:
+                data = BuffGrantInput(
+                    definition=metadata['definition'], scope='organization', target_id=user.member.organ_id,
+                    source=f'item:{sketch.id}', duration_seconds=metadata['duration_seconds'],
+                    magnitude=metadata.get('magnitude'),
+                )
+                await engine.grant(data, actor_id=self.user_id, quantity=query.quantity)
+            except (KeyError, ValidationError) as exc:
+                raise ItemUseUnavailableException() from exc
+            except HTTPException as exc:
+                raise ItemUseUnavailableException(message=exc.detail) from exc
+        remaining = sum(item.quantity for item in stacks) - query.quantity
+        await self._take_items([stack], query.quantity)
+        await self.dao.flush()
+        return self._item_result(user, sketch, remaining)
+
+    async def _owned_stack(self, sketch, stack_id, quantity, *, refresh=False):
         if self.purpose_user_id != self.user_id:
             raise ItemUseUnavailableException(message='Предмет можно использовать только на себе')
         if not await self.dao.user.lock_inventories(self.user_id):
             raise UserDontFind()
-        user = await self.get_user(self.user_id, only_user=True)
+        if refresh:
+            # The user may have been loaded before waiting for the inventory lock.
+            user = await self.dao.user.query_by_user_id(self.user_id, populate_existing=True)
+            if user is None:
+                raise UserDontFind()
+        else:
+            user = await self.get_user(self.user_id, only_user=True)
         stacks = await self._item_stacks(user.inventory, sketch.id)
         stack = next((stack for stack in stacks if stack.id == stack_id), None)
         if stack is None:

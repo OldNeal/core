@@ -34,6 +34,7 @@ class BuffDefinition:
     bonus_formatter: Callable[[float], str] | None = None
     default_magnitude: float = 1
     scopes: tuple[str, ...] | None = None
+    max_active_per_source: int | None = None
 
     def __post_init__(self):
         if self.same_source not in ('add', 'strongest', 'extend', 'refresh', 'reject'):

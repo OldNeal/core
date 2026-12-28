@@ -828,7 +828,14 @@ class OrganLogic(BaseLogic):
         organ = user.member.organ
         old_setting = setting.values
         old_public_values = setting.public_values
-        organ.setting = setting.update(parametrs).model_dump_db()
+        setting.update(parametrs)
+        if setting.quest_warehouse_id is not None and 'quest_warehouse_id' in parametrs:
+            warehouse = await self.dao.warehouse.find_one_or_none({
+                'id': setting.quest_warehouse_id, 'organ_id': organ.id,
+            })
+            if warehouse is None:
+                raise WarehouseNotFoundError()
+        organ.setting = setting.model_dump_db()
         self.dao.organ.update_obj(organ, organ.setting)
         setting = OrganSetting(organ.setting)
         self._record_settings_event(organ, 'settings_changed', old_public_values, setting.public_values)
@@ -1103,6 +1110,8 @@ class WarehouseLogic(BaseLogic):
         warehouse = await self._warehouse(member, warehouse_id)
         if await self.dao.warehouse.has_items(organ_id=member.organ_id, warehouse_id=warehouse.id):
             raise WarehouseNotEmptyError()
+        if member.organ.setting.get('quest_warehouse_id') == warehouse.id:
+            member.organ.setting = OrganSetting(member.organ.setting).update({'quest_warehouse_id': None}).model_dump_db()
         await self.dao.session.delete(warehouse)
 
     async def _owner_warehouse(self, warehouse_id: int) -> WarehouseDB:

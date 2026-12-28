@@ -1,5 +1,5 @@
 """Transactional effect framework. Call apply_action inside the action transaction."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from collections import defaultdict
 from math import ceil, isfinite
 from types import SimpleNamespace
@@ -9,6 +9,7 @@ from app.db.models.buff import BuffActionDB, BuffGrantDB
 from app.db.models.main import ChatDB, DsServerDB, UserDB
 from app.db.models.organ import OrganDB
 from app.exception.base import UserDontFind
+from app.exception.organ import DontMemberError
 from app.logic.buff_catalog import ANSWER_REWARD_ACTION, BuffDefinition, CATALOG, MAX_POINTS
 from app.validate.api.buff import BuffGrantInput
 
@@ -48,11 +49,16 @@ def now():
     return datetime.now(timezone.utc)
 
 
+def as_utc(value: datetime) -> datetime:
+    # SQLite drops the offset on reading timezone-aware columns.
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
 def status(grant, at=None):
     at = at or now()
     if grant.revoked_at is not None:
         return 'revoked'
-    if grant.expires_at is not None and grant.expires_at <= at:
+    if grant.expires_at is not None and as_utc(grant.expires_at) <= at:
         return 'expired'
     if grant.remaining_uses is not None and grant.remaining_uses <= 0:
         return 'exhausted'
@@ -63,6 +69,42 @@ def _bonus(definition, magnitude):
     if definition.bonus_formatter is not None:
         return definition.bonus_formatter(magnitude)
     return definition.bonus.format(value=magnitude)
+
+
+LEADERBOARD_REASONS = {
+    'orgs': 'активность организации', 'org_members': 'число участников организации',
+    'streak': 'серия активности', 'authors': 'авторы недели',
+    'questions': 'сложность вопроса', 'quiz_rating': 'рейтинг викторины',
+    'messages': 'количество сообщений', 'message_points': 'очки за сообщения',
+    'answer_points': 'очки за ответы', 'question_author_points': 'очки за авторство вопросов',
+    'total_points': 'всего очков активности', 'questions_created': 'созданные вопросы',
+    'answers_overall.total': 'количество ответов', 'answers_overall.correct': 'правильные ответы',
+    'answers_overall.incorrect': 'неправильные ответы',
+    'answers_overall.longest_streak': 'рекорд серии правильных ответов',
+    'longest_activity_streak': 'рекорд серии активности',
+    'achievement_points_earned': 'очки достижений', 'activity_points': 'текущие очки действия',
+}
+
+
+def source_description(source):
+    parts = source.split(':')
+    if len(parts) == 4 and parts[0] == 'weekly-leaderboard':
+        try:
+            week = date.fromisoformat(parts[1])
+            if not parts[3].isdigit():
+                raise ValueError
+        except ValueError:
+            return 'Награда еженедельного рейтинга'
+        reason = LEADERBOARD_REASONS.get(parts[2], 'рейтинг')
+        question = f' (вопрос №{parts[3]})' if parts[2] == 'questions' else ''
+        return f'Награда рейтинга: {reason}{question} · неделя с {week:%d.%m.%Y}'
+    if parts[0] == 'item':
+        return 'Использование предмета'
+    if parts[0] == 'item-mode':
+        return 'Режим предмета'
+    if parts[0] == 'promocode':
+        return 'Активация промокода'
+    return source
 
 
 def activity_effect_amount(base, values):
@@ -104,6 +146,9 @@ class BuffEngine:
         active = [r for r in rows if status(r, at) == 'active']
         if quantity < 1:
             raise ValueError('Количество должно быть положительным')
+        limit = definition.max_active_per_source
+        if limit is not None and len(active) + quantity > limit:
+            raise HTTPException(409, f'Превышен лимит одновременных усилений: {limit}')
         if quantity > 1 and definition.same_source not in ('add', 'extend'):
             raise HTTPException(409, 'Этот эффект можно выдать только по одному')
         expires = at + timedelta(seconds=data.duration_seconds) if data.duration_seconds else None
@@ -119,7 +164,7 @@ class BuffEngine:
                         expires = None
                     else:
                         try:
-                            expires = previous.expires_at + timedelta(seconds=data.duration_seconds)
+                            expires = as_utc(previous.expires_at) + timedelta(seconds=data.duration_seconds)
                         except OverflowError as exc:
                             raise HTTPException(422, 'Срок эффекта слишком велик') from exc
                     if previous.remaining_uses is None or uses is None:
@@ -321,6 +366,17 @@ class BuffEngine:
     async def list_user(self, user_id, chat_id, server_id, history, page, per_page, definition=None):
         player = await self._context(user_id, chat_id, server_id)
         rows = await self.relevant(player, history=history)
+        return self._list_rows(rows, player, history, page, per_page, definition)
+
+    async def list_organ(self, user_id, history, page, per_page):
+        player = await self._context(user_id, None, None)
+        if player['organ_id'] is None:
+            raise DontMemberError()
+        rows = await self.relevant(player, history=history)
+        rows = [row for row in rows if row.scope == 'organization' and row.target_id == player['organ_id']]
+        return self._list_rows(rows, player, history, page, per_page)
+
+    def _list_rows(self, rows, player, history, page, per_page, definition=None):
         groups = defaultdict(list)
         for row in rows:
             if definition is None or row.definition == definition:
@@ -345,8 +401,10 @@ class BuffEngine:
                 'kind': definition.kind, 'condition': definition.condition, 'bonus': bonus,
                 'sources': [{
                     'scope': 'system' if definition.system_source else ('chat' if row.scope == 'server' else row.scope),
-                    'source': row.source, 'bonus': _bonus(definition, row.magnitude),
-                    'expires_at': row.expires_at, 'remaining_uses': row.remaining_uses,
+                    'source': row.source, 'source_description': source_description(row.source),
+                    'bonus': _bonus(definition, row.magnitude),
+                    'expires_at': as_utc(row.expires_at) if row.expires_at else None,
+                    'remaining_uses': row.remaining_uses,
                     'status': states[row.id],
                 } for row in sources],
             })

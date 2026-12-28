@@ -210,6 +210,8 @@ class BaseSetting(BaseLogicValidate):
             return self._format_minutes(value)
         if value_format == 'rank':
             return 'По настройкам организации' if value is None else f'{value} ранг'
+        if value_format == 'quest_warehouse' and value is None:
+            return 'Самый старый склад'
         if value is None:
             return '❌'
         if isinstance(value, bool):

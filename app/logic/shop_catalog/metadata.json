@@ -2,67 +2,155 @@
   "offers": {
     "daily_apple": {
       "item": "apple",
-      "parameters": {"allow_multiple": false},
+      "parameters": {
+        "allow_multiple": false
+      },
       "prices": {
         "free": {}
       },
       "periods": {
-        "day": {"quantity": 1}
+        "day": {
+          "quantity": 1
+        }
       }
     },
     "apple": {
       "item": "apple",
       "prices": {
-        "achievement_point": {"achievement_point": 5}
+        "achievement_point": {
+          "achievement_point": 5
+        },
+        "organ_point": {
+          "organ_point": 5
+        }
       }
     },
     "coffee": {
       "item": "coffee",
       "prices": {
-        "achievement_point": {"achievement_point": 10}
+        "achievement_point": {
+          "achievement_point": 10
+        },
+        "organ_point": {
+          "organ_point": 10
+        }
       }
     },
     "quiz_ticket": {
       "item": "quiz_ticket",
       "prices": {
-        "achievement_point": {"achievement_point": 10}
+        "achievement_point": {
+          "achievement_point": 10
+        },
+        "organ_point": {
+          "organ_point": 10
+        }
       }
     },
     "letter": {
       "item": "letter",
       "prices": {
-        "activity_point": {"activity_point": 100}
+        "activity_point": {
+          "activity_point": 100
+        }
       }
     },
     "llm_ticket": {
       "item": "llm_ticket",
       "prices": {
-        "chaos_coin": {"chaos_coin": 1}
+        "chaos_coin": {
+          "chaos_coin": 1
+        }
       }
-    },
-    "night_watch_coffee": {
-      "item": "night_watch_coffee",
-      "prices": {
-        "activity_point": {"activity_point": 80}
-      },
-      "periods": {"day": {"quantity": 3}}
     },
     "detective_monocle": {
       "item": "detective_monocle",
       "prices": {
-        "activity_point": {"activity_point": 10}
+        "activity_point": {
+          "activity_point": 10
+        }
       }
     },
     "night_candle": {
       "item": "night_candle",
       "prices": {
-        "activity_point": {"activity_point": 80}
+        "activity_point": {
+          "activity_point": 80
+        }
       }
     },
     "clear_mind_amulet": {
       "item": "clear_mind_amulet",
       "prices": {
-        "activity_point": {"activity_point": 2000}
+        "activity_point": {
+          "activity_point": 2000
+        }
+      }
+    },
+    "organ_message_reward": {
+      "item": "organ_message_reward",
+      "conditions": {
+        "organ_member": true
+      },
+      "prices": {
+        "organ_point": {
+          "organ_point": 55
+        }
+      }
+    },
+    "organ_voice_reward": {
+      "item": "organ_voice_reward",
+      "conditions": {
+        "organ_member": true
+      },
+      "prices": {
+        "organ_point": {
+          "organ_point": 40
+        }
+      }
+    },
+    "organ_answer_reward": {
+      "item": "organ_answer_reward",
+      "conditions": {
+        "organ_member": true
+      },
+      "prices": {
+        "organ_point": {
+          "organ_point": 55
+        }
+      }
+    },
+    "organ_activity_limit_boost": {
+      "item": "organ_activity_limit_boost",
+      "conditions": {
+        "organ_member": true
+      },
+      "prices": {
+        "organ_point": {
+          "organ_point": 70
+        }
+      }
+    },
+    "organ_madness_calming_bonus": {
+      "item": "organ_madness_calming_bonus",
+      "conditions": {
+        "organ_member": true
+      },
+      "prices": {
+        "organ_point": {
+          "organ_point": 40
+        }
+      }
+    },
+    "clarity_potion": {
+      "item": "clarity_potion",
+      "conditions": {
+        "organ_member": true
+      },
+      "prices": {
+        "organ_point": {
+          "organ_point": 30
+        }
       }
     }
   }

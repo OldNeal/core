@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
+from app.constants import ORGAN_POINTS_TAG
 from app.db.models.item import InventoryDB
 from app.exception.base import UserDontFind
 from app.exception.shop import ShopOfferNotFound, ShopPurchaseRejected, ShopUnavailable
@@ -90,6 +91,8 @@ class ShopLogic(ItemLogic):
         ]
         if user.is_ban:
             blocked.append('banned')
+        if conditions.organ_member is not None and conditions.organ_member != (member is not None):
+            blocked.append('organ_member')
         if conditions.beyonder is not None and conditions.beyonder != (beyonder is not None):
             blocked.append('beyonder')
         if conditions.alive is not None and conditions.alive != (not beyonder or not beyonder.is_die):
@@ -123,6 +126,7 @@ class ShopLogic(ItemLogic):
             prices={
                 name: [self.item_info(sketches[tag], amount) for tag, amount in price.items()]
                 for name, price in offer.prices.items()
+                if user.member or ORGAN_POINTS_TAG not in price or len(offer.prices) == 1
             },
             availability=await self.availability(code, offer, user, sketches, now),
         )
@@ -171,6 +175,8 @@ class ShopLogic(ItemLogic):
         now = datetime.now(timezone.utc)
         if blocked := await self.blocked_by(offer, user, sketches, now):
             raise ShopPurchaseRejected(reason=', '.join(blocked))
+        if not user.member and ORGAN_POINTS_TAG in offer.prices[query.price]:
+            raise ShopPurchaseRejected(reason='organ_member')
         paid = []
         debits = []
         for tag, amount in offer.prices[query.price].items():

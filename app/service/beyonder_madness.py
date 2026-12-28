@@ -1,10 +1,8 @@
-import asyncio
 from datetime import UTC, datetime
 
 from app.db.dao.models import DAO
 from app.db.decor import get_dao
 from app.db.models.beyonder import MadnessClockDB
-from app.logging.base import botlog
 from app.logic.beyonder import BeyonderLogic
 from app.logic import beyonder_madness as madness
 from app.logic.beyonder_madness import CHECK_INTERVAL, DAY
@@ -47,12 +45,3 @@ async def catch_up_madness():
     now = datetime.now(UTC)
     while await process_madness_day(now):
         pass
-
-
-async def run_madness():
-    while True:
-        await asyncio.sleep(30)
-        try:
-            await catch_up_madness()
-        except Exception:
-            botlog.logger.exception('Ошибка при суточном расчёте безумия')

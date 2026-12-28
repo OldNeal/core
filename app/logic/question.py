@@ -16,6 +16,7 @@ from app.logic.llm import LLMClient
 from app.exception.llm import LLMException, LLMResponseException
 from app.logic.achievement import AchievementLogic
 from app.logic.activity import ActivityLogic
+from app.logic.organ_quest import OrganQuestLogic
 from app.logging.achievement import QUESTION_AUTHOR_REWARD
 from app.validate.api.question import (
     AnswerAllQuestions,
@@ -257,7 +258,7 @@ class QuestionLogic(ActivityLogic):
         return {"deleted": True}
 
     async def reward_question_author(self, author_user_id: int, answer_points: int):
-        await self.accrue_question_reward(
+        return await self.accrue_question_reward(
             user_id=author_user_id,
             key=self.store.question.hashs.AUTHOR_REWARD.format(user_id=author_user_id),
             contribution=answer_points * QUESTION_AUTHOR_REWARD_PERCENT,
@@ -300,6 +301,10 @@ class QuestionLogic(ActivityLogic):
             self.botlog.get_activity_points(
                 points, total, reason, recipient_user_id=user.id, achievement_tracked=tracked,
             )
+            if not tracked:
+                await OrganQuestLogic(self.dao.session).record({user.id: points})
+            return points
+        return 0
 
     async def answer_the_question(self, question_id: int, answer_id: int, *, chat_id=None, server_id=None):
         question = await self.check_question(question_id)
@@ -335,8 +340,10 @@ class QuestionLogic(ActivityLogic):
             activity_points, _ = await self.get_activity_points_question(
                 result.id, chat_id=chat_id, server_id=server_id,
             )
+            rewards = {user.id: activity_points}
             if author_user_id is not None and author_user_id != user.id:
-                await self.reward_question_author(author_user_id, activity_points)
+                rewards[author_user_id] = await self.reward_question_author(author_user_id, activity_points)
+            await OrganQuestLogic(self.dao.session).record(rewards, correct_user_id=user.id)
         else:
             activity_points = 0
         self.botlog.question_answer(question.id, answer.id, answer.is_correct)

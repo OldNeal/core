@@ -49,6 +49,7 @@ class UserDB(Base):
     madness_points: Mapped[int] = mapped_column(default=0, server_default='0')
     madness_bonus: Mapped[int] = mapped_column(default=0, server_default='0')
     madness_protected_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    clarity_ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     madness_previous_seq_id: Mapped[int | None] = mapped_column(ForeignKey('SequenceDB.id'))
     __table_args__ = (
         CheckConstraint('madness_points >= 0 AND madness_bonus >= 0', name='ck_user_madness_nonnegative'),

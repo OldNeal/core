@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logic.organ import OrganLogic, WarehouseLogic
+from app.logic.organ_quest import OrganQuestLogic
 from app.service.base import BaseService
 from app.validate.api.organ import (
     AnswerOrganAnnouncement,
@@ -11,6 +12,8 @@ from app.validate.api.organ import (
     AnswerOrganApplications,
     AnswerOrganChronicle,
     AnswerOrganInfo,
+    AnswerOrganQuest,
+    AnswerOrganQuestRanking,
     AnswerOrganInvitations,
     OrganApplication,
     OrganApplicationScope,
@@ -36,6 +39,12 @@ class OrganService(BaseService):
 
     async def member(self):
         return await self.logic.member()
+
+    async def quest(self) -> AnswerOrganQuest:
+        return await OrganQuestLogic(self.session, self.user_id).info()
+
+    async def quest_ranking(self, weeks_ago: int, page: int, per_page: int) -> AnswerOrganQuestRanking | None:
+        return await OrganQuestLogic(self.session, self.user_id).ranking(weeks_ago, page, per_page)
     
     async def info(self):
         return await self.logic.info()

@@ -26,6 +26,7 @@ class EffectSettings(BaseModel):
     magnitude: int = Field(default=1, ge=1, le=MAX_POINTS)
     cap: int | None = Field(default=None, ge=1, le=MAX_POINTS)
     same_source: Policy = 'reject'
+    max_active_per_source: int | None = Field(default=None, ge=1)
     across_sources: Literal['add', 'strongest', 'reject'] = 'add'
     scopes: list[Scope] = Field(default_factory=lambda: ['personal', 'organization', 'global'], min_length=1)
     sequences: list[SequenceNumber] | None = Field(default=None, min_length=1)
@@ -34,6 +35,8 @@ class EffectSettings(BaseModel):
     def validate_settings(self):
         if self.cap is not None and self.magnitude > self.cap:
             raise ValueError('Величина эффекта превышает предел')
+        if self.max_active_per_source is not None and self.same_source != 'add':
+            raise ValueError('Ограничение числа активных эффектов требует режима add')
         if len(set(self.scopes)) != len(self.scopes):
             raise ValueError('Повторяющийся тип получателя')
         if self.sequences and len(set(self.sequences)) != len(self.sequences):
@@ -60,6 +63,7 @@ class EffectSettings(BaseModel):
             bonus=sign + '{value:g} ' + unit, default_magnitude=self.magnitude,
             scopes=tuple(self.scopes), cap=self.cap, same_source=self.same_source,
             across_sources=self.across_sources,
+            max_active_per_source=self.max_active_per_source,
         )
 
     def matches_sequence(self, context: dict) -> bool:

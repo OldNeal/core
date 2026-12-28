@@ -22,6 +22,7 @@ from app.db.dao.sequence import SequenceDAO
 from app.db.dao.great_ancient import GreatAncientDAO
 from app.db.dao.organ import OrganDAO
 from app.db.dao.organ_event import OrganEventDAO
+from app.db.dao.organ_quest import OrganQuestDAO
 from app.db.dao.member import MemberDAO
 from app.db.dao.news_paper import NewsPaperDAO
 from app.db.dao.reader import ReaderDAO
@@ -59,6 +60,7 @@ class DAO:
         self.greatancient = GreatAncientDAO(self.session)
         self.organ = OrganDAO(self.session)
         self.organ_event = OrganEventDAO(self.session)
+        self.organ_quest = OrganQuestDAO(self.session)
         self.member = MemberDAO(self.session)
         self.news_paper = NewsPaperDAO(self.session)
         self.reader = ReaderDAO(self.session)

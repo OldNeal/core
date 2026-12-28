@@ -14,5 +14,64 @@
     }
   },
   "abilities": {},
-  "items": {}
+  "items": {
+    "organ_message_reward": {
+      "grant_buff": {
+        "definition": "organ_message_reward",
+        "scope": "organization",
+        "duration_seconds": 86400,
+        "button_text": "Усилить награду за сообщения",
+        "button_emoji": "💬",
+        "description": "+4 очка активности за сообщение на 24 часа. Действует на всю организацию. До 3 усилений одновременно."
+      }
+    },
+    "organ_voice_reward": {
+      "grant_buff": {
+        "definition": "organ_voice_reward",
+        "scope": "organization",
+        "duration_seconds": 86400,
+        "button_text": "Усилить награду за голосовой чат",
+        "button_emoji": "🎙️",
+        "description": "+3 очка активности за минуту в голосовом канале на 24 часа. Действует на всю организацию. До 3 усилений одновременно."
+      }
+    },
+    "organ_answer_reward": {
+      "grant_buff": {
+        "definition": "organ_answer_reward",
+        "scope": "organization",
+        "duration_seconds": 86400,
+        "button_text": "Усилить награду за правильные ответы",
+        "button_emoji": "📚",
+        "description": "+12 очков активности за правильный ответ на 24 часа. Действует на всю организацию. До 3 усилений одновременно."
+      }
+    },
+    "organ_activity_limit_boost": {
+      "grant_buff": {
+        "definition": "organ_activity_limit_boost",
+        "scope": "organization",
+        "duration_seconds": 86400,
+        "button_text": "Повысить лимит активности",
+        "button_emoji": "⚡",
+        "description": "+120 к лимиту активности на 24 часа. Действует на всю организацию. До 3 усилений одновременно."
+      }
+    },
+    "organ_madness_calming_bonus": {
+      "grant_buff": {
+        "definition": "organ_madness_calming_bonus",
+        "scope": "organization",
+        "duration_seconds": 86400,
+        "button_text": "Снизить безумие участников",
+        "button_emoji": "🧘",
+        "description": "−1 безумия в день на 24 часа. Действует на всю организацию. До 3 усилений одновременно."
+      }
+    },
+    "clarity_potion": {
+      "reduce_madness": {
+        "allow_multiple": false,
+        "button_text": "Выпить настой",
+        "button_emoji": "🧪",
+        "description": "Снимает до 5 очков безумия у вас. Можно использовать раз в 7 дней."
+      }
+    }
+  }
 }

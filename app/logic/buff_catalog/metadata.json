@@ -1,5 +1,35 @@
 {
   "effects": {
+    "organ_message_reward": {
+      "name": "💬 Красноречие организации",
+      "description": "Увеличивает награду за сообщения участников организации.",
+      "kind": "buff", "action": "activity_message", "magnitude": 4,
+      "scopes": ["organization"], "same_source": "add", "max_active_per_source": 3, "cap": 12
+    },
+    "organ_voice_reward": {
+      "name": "🎙️ Голос сообщества",
+      "description": "Увеличивает награду за голосовую активность участников организации.",
+      "kind": "buff", "action": "activity_voice", "magnitude": 3,
+      "scopes": ["organization"], "same_source": "add", "max_active_per_source": 3, "cap": 9
+    },
+    "organ_answer_reward": {
+      "name": "📚 Хорошая память организации",
+      "description": "Увеличивает награду за правильные ответы участников организации.",
+      "kind": "buff", "action": "question_answer", "magnitude": 12,
+      "scopes": ["organization"], "same_source": "add", "max_active_per_source": 3, "cap": 36
+    },
+    "organ_activity_limit_boost": {
+      "name": "🔋 Запас энергии организации",
+      "description": "Увеличивает суточный лимит наград за сообщения и голосовую активность для каждого участника.",
+      "kind": "buff", "action": "activity_limit", "magnitude": 120,
+      "scopes": ["organization"], "same_source": "add", "max_active_per_source": 3, "cap": 360
+    },
+    "organ_madness_calming_bonus": {
+      "name": "🧘 Дополнительное успокоение организации",
+      "description": "Уменьшает безумие участников при ежедневном расчёте.",
+      "kind": "buff", "action": "madness_modifier", "magnitude": 1,
+      "scopes": ["organization"], "same_source": "add", "max_active_per_source": 3, "cap": 3
+    },
     "night_candle_calm": {
       "name": "🕯️ Покой под покровом ночи",
       "description": "Следующая медитация снимает дополнительное очко безумия.",
@@ -43,6 +73,12 @@
       "action": "activity_voice",
       "magnitude": 3,
       "same_source": "refresh"
+    },
+    "seer_seal": {
+      "name": "🪬 Печать провидца",
+      "description": "Каждый заряд даёт 15 дополнительных очков активности за один правильный ответ.",
+      "kind": "buff", "action": "question_answer", "magnitude": 15,
+      "scopes": ["personal"], "same_source": "extend"
     },
     "answer_reward": {
       "name": "📚 Хорошая память",

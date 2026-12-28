@@ -23,6 +23,8 @@ from app.exception.organ import (
     OrganOpenForEntryError,
 )
 from app.service.organ import OrganService, WarehouseService
+from app.service.buff import BuffService
+from app.validate.api.buff import BuffPage
 from app.validate.api.organ import (
     WarehouseAccessOverride,
     WarehouseContents,
@@ -39,6 +41,8 @@ from app.validate.api.organ import (
     AnswerOrganAnnouncementAccess,
     AnswerOrganApplications,
     AnswerOrganChronicle,
+    AnswerOrganQuest,
+    AnswerOrganQuestRanking,
     OrganChronicleRestoreResult,
     AnswerOrganGive,
     AnswerOrganInfo,
@@ -66,6 +70,16 @@ organ_router = APIRouter(
     responses=get_exception_codes(types=['organ', 'setting']),
     route_class=ChatResponseRoute,
 )
+
+
+@organ_router.get('/buffs', response_model=BuffPage)
+async def organ_buffs(
+    user_id: UserId, session: Annotated[AsyncSession, Depends(get_session(commit=False))],
+    history: bool = False, page: int = Query(0, ge=0), per_page: int = Query(5, ge=1, le=100),
+) -> BuffPage:
+    return await BuffService(session, user_id).list_organ(history, page, per_page)
+
+
 application_router = APIRouter(
     prefix='/applications',
     route_class=ChatResponseRoute,
@@ -85,6 +99,22 @@ Session = Annotated[AsyncSession, Depends(get_session())]
 ReadSession = Annotated[AsyncSession, Depends(get_session(commit=False))]
 ReadSessionBeforeResponse = Annotated[AsyncSession, Depends(get_session(commit=False), scope='function')]
 WriteSessionBeforeResponse = Annotated[AsyncSession, Depends(get_session(), scope='function')]
+
+
+@organ_router.get('/quest', response_model=AnswerOrganQuest)
+async def organ_quest(user_id: UserId, session: WriteSessionBeforeResponse):
+    return await OrganService(session, user_id).quest()
+
+
+@organ_router.get('/quest/ranking', response_model=AnswerOrganQuestRanking | None, responses=page_not_found_response)
+async def organ_quest_ranking(
+    user_id: UserId,
+    session: WriteSessionBeforeResponse,
+    weeks_ago: Annotated[int, Query(ge=0, le=5200)] = 0,
+    page: Annotated[int, Query(ge=0)] = 0,
+    per_page: Annotated[int, Query(ge=1, le=100)] = 10,
+):
+    return await OrganService(session, user_id).quest_ranking(weeks_ago, page, per_page)
 
 
 @organ_router.get('/chronicle', response_model=AnswerOrganChronicle, responses=page_not_found_response)

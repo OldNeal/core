@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
@@ -180,6 +181,39 @@ class WarehouseInfo(WarehouseName):
     id: int
     permissions: WarehousePermissions
     description: str | None = None
+
+
+class OrganQuestWeek(BaseAPIValidate):
+    week_start: date
+    week_end: date
+    code: str
+    name: str
+    kind: Literal['answers', 'team', 'activity']
+    target: int
+    participants: int
+    reward: int
+
+
+class OrganQuestResult(BaseAPIValidate):
+    organ_id: int
+    organ_name: str
+    points: int
+    completions: int
+    progress: int
+
+
+class AnswerOrganQuest(OrganQuestResult):
+    quest: OrganQuestWeek
+    contributions: dict[int, int]
+    warehouse_id: int | None
+    reward_item: ItemInfo
+
+
+class AnswerOrganQuestRanking(BaseAPIValidate):
+    quest: OrganQuestWeek
+    results: list[OrganQuestResult]
+    page: Page
+    count: int
 
 
 class WarehouseSettings(BaseAPIValidate):

@@ -20,6 +20,9 @@ class BuffService(BaseService):
     async def list_user(self, chat_id, server_id, history, page, per_page):
         return await self.logic.list_user(self.user_id, chat_id, server_id, history, page, per_page)
 
+    async def list_organ(self, history, page, per_page):
+        return await self.logic.list_organ(self.user_id, history, page, per_page)
+
     async def get_user_buff(self, definition, chat_id, server_id, history):
         result = await self.logic.list_user(self.user_id, chat_id, server_id, history, 0, 1, definition)
         if not result['items']:

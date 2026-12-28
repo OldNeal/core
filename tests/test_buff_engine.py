@@ -28,6 +28,45 @@ def test_status_transitions():
     assert status(grant(1, 1, revoked_at=datetime.now(timezone.utc))) == 'revoked'
 
 
+async def run_organ_list_only_includes_own_organization_grants():
+    from unittest.mock import AsyncMock
+
+    CATALOG['test'] = BuffDefinition('test', 'Test', 'Description', 'buff', '+{value}')
+    try:
+        engine = BuffEngine(None)
+        engine._context = AsyncMock(return_value={'user_id': 1, 'organ_id': 2})
+        own = grant(1, 3)
+        own.scope, own.target_id = 'organization', 2
+        other = grant(2, 4)
+        other.scope, other.target_id = 'organization', 3
+        personal = grant(3, 5)
+        engine.relevant = AsyncMock(return_value=[own, other, personal])
+        result = await engine.list_organ(1, False, 0, 5)
+        assert result['pages'] == 1
+        assert result['items'][0]['bonus'] == '+3'
+        assert len(result['items'][0]['sources']) == 1
+        await engine.list_organ(1, True, 0, 5)
+        engine.relevant.assert_awaited_with({'user_id': 1, 'organ_id': 2}, history=True)
+    finally:
+        CATALOG.pop('test')
+
+
+async def run_organ_list_requires_membership():
+    from unittest.mock import AsyncMock
+    from app.exception.organ import DontMemberError
+
+    engine = BuffEngine(None)
+    engine._context = AsyncMock(return_value={'user_id': 1, 'organ_id': None})
+    with pytest.raises(DontMemberError):
+        await engine.list_organ(1, False, 0, 5)
+
+
+def test_organ_buff_listing():
+    import asyncio
+    asyncio.run(run_organ_list_only_includes_own_organization_grants())
+    asyncio.run(run_organ_list_requires_membership())
+
+
 def test_grant_info_includes_unset_and_set_revocation():
     from app.db.models.buff import BuffGrantDB
     from app.service.buff import BuffService

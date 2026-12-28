@@ -11,10 +11,15 @@ from app.db.models.beyonder import AdvancementDB, BeyonderDB, GreatAncientDB, Pa
 from app.db.models.buff import BuffGrantDB
 from app.db.models.item import InventoryDB, ItemDB, ItemSketchDB
 from app.db.models.main import UserDB
+from app.db.models.organ import MemberDB, OrganDB
 from app.exception.beyonder import HaveActivityPointsError
+from app.exception.item import ItemUseUnavailableException
+from app.exception.shop import ShopPurchaseRejected
 from app.logic.action import ActionLogic
 from app.logic.action_catalog import ACTIONS, Action
 from app.logic.beyonder import BeyonderLogic
+from app.logic.shop import ShopLogic
+from app.validate.api.shop import ShopBuy
 from app.logic import beyonder_madness as madness
 from app.logic.buff_catalog import CATALOG, BuffDefinition
 from app.validate.api.action import QueryAction
@@ -208,6 +213,74 @@ class MadnessTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(result.result.points.study_points.new, 10)
             self.assertEqual(result.result.time.seconds, 0)
+
+    async def test_organ_shop_and_independent_buff_expiry(self):
+        self.start = datetime(2026, 12, 1, tzinfo=UTC)
+        async with self.sessions.begin() as session:
+            organ = OrganDB(name='Организация')
+            points = ItemSketchDB(name='Очки организации', tag='organ_point', hash='points')
+            reward = ItemSketchDB(name='Хорошая память', tag='organ_answer_reward', hash='reward')
+            buyer = UserDB(name='Покупатель', member=MemberDB(organ=organ),
+                           inventory=InventoryDB(items=[ItemDB(sketch=points, quantity=220)]))
+            peer = UserDB(name='Участник', member=MemberDB(organ=organ), beyonder=None)
+            outsider = UserDB(name='Гость', member=None, beyonder=None)
+            session.add_all([buyer, peer, outsider, reward])
+            await session.flush()
+            purchase = ShopBuy(price='organ_point', quantity=4)
+            with self.assertRaises(ShopPurchaseRejected):
+                await ShopLogic(session, outsider.id).buy(reward.tag, purchase)
+            shop = ShopLogic(session, buyer.id)
+            with patch.object(shop.store.shop, 'reserve', AsyncMock(return_value=[0] * 5)):
+                result = await shop.buy(reward.tag, purchase)
+            self.assertEqual(result.paid[0].quantity, 220)
+            stack = await shop.dao.item.query_by_user_id_and_tag(buyer.id, reward.tag)
+            query = QueryItemUse(item_id=reward.id, stack_id=stack.id)
+            with patch('app.logic.buff.now', return_value=self.start):
+                await shop.use(query, 'first')
+                await shop.use(query, 'first')
+            with patch('app.logic.buff.now', return_value=self.start + timedelta(hours=6)):
+                await shop.use(query.model_copy(update={'quantity': 2}), 'second')
+                with self.assertRaises(ItemUseUnavailableException):
+                    await shop.use(query, 'fourth')
+                self.assertEqual(stack.quantity, 1)
+        async with self.sessions() as session:
+            with patch('app.logic.buff.now', return_value=self.start + timedelta(hours=6)):
+                page = await BuffEngine(session).list_organ(peer.id, False, 0, 5)
+                self.assertEqual(len(page['items'][0]['sources']), 3)
+            for hours, expected in ((7, 136), (24, 124), (30, 100)):
+                with patch('app.logic.buff.now', return_value=self.start + timedelta(hours=hours)):
+                    engine = BuffEngine(session)
+                    self.assertEqual(await engine.activity_amount(peer.id, 'question_answer', 100), expected)
+                    self.assertEqual(await engine.activity_amount(outsider.id, 'question_answer', 100), 100)
+
+    async def test_clarity_cooldown_survives_new_inventory_request(self):
+        user_id = await self.player(9, 8)
+        async with self.sessions.begin() as session:
+            user = await session.get(UserDB, user_id)
+            sketch = ItemSketchDB(name='Настой ясности', tag='clarity_potion', hash='clarity')
+            stack = ItemDB(sketch=sketch, quantity=3)
+            user.inventory = InventoryDB(items=[stack])
+            await session.flush()
+            query = QueryItemUse(item_id=sketch.id, stack_id=stack.id)
+            with patch('app.logic.item.now', return_value=self.start):
+                logic = ActionLogic(session, user_id)
+                with self.assertRaises(ItemUseUnavailableException):
+                    await logic.use(query.model_copy(update={'quantity': 2}))
+                await logic.use(query, 'first')
+                await logic.use(query, 'first')
+                self.assertEqual((user.madness_points, stack.quantity), (3, 2))
+        async with self.sessions.begin() as session:
+            logic = ActionLogic(session, user_id)
+            with patch('app.logic.item.now', return_value=self.start + timedelta(days=6)):
+                with self.assertRaises(ItemUseUnavailableException):
+                    await logic.use(query)
+            with patch('app.logic.item.now', return_value=self.start + timedelta(days=7)):
+                await logic.use(query)
+                user = await session.get(UserDB, user_id)
+                self.assertEqual(user.madness_points, 0)
+                with self.assertRaises(ItemUseUnavailableException):
+                    await logic.use(query)
+                self.assertEqual((await session.get(ItemDB, query.stack_id)).quantity, 1)
 
     async def test_item_action_retries_after_last_item_consumed(self):
         user_id = await self.player(9, 0)

@@ -1,6 +1,6 @@
 from config import settings
-import asyncio
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from redis.asyncio import Redis
 from dark_swag import FastAPI
 from datetime import datetime
@@ -30,21 +30,18 @@ async def redis_ping(logged: bool = False):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    task = None
+    scheduler = None
     try:
         await run_startup_scripts()
         if app is not None:
-            from app.service.beyonder_madness import catch_up_madness, restore_madness_effects, run_madness
+            from app.service.scheduler import CoreScheduler
 
-            await restore_madness_effects()
-            await catch_up_madness()
-            task = asyncio.create_task(run_madness())
+            scheduler = CoreScheduler(AsyncIOScheduler())
+            await scheduler.start()
         yield
     finally:
-        if task is not None:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+        if scheduler is not None:
+            await scheduler.stop()
         await redis_client.aclose()
 
 class BaseHashs:

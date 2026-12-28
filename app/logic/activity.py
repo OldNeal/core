@@ -10,6 +10,7 @@ from app.logic.base import with_user
 from app.logic.buff import BuffEngine, activity_effect_amount
 from app.logic.buff_catalog import ANSWER_REWARD_ACTION, CATALOG
 from app.logic.item import ItemLogic
+from app.logic.organ_quest import OrganQuestLogic
 from app.redis.activity import GET_ACTIVITY_POINTS_LIMIT_MESSAGE
 from app.validate.api.base import (
     AnswerActivityPoints,
@@ -112,6 +113,7 @@ class ActivityLogic(ItemLogic):
 
     async def _credit_messages(self, count: int, points: int) -> AnswerActivityPoints:
         points, total = await self.change_activity_points(self.user, points, MESSAGE_REWARD)
+        await OrganQuestLogic(self.dao.session).record({self.user.id: points})
         await AchievementLogic(self.dao.session).record_reward(self.user.id, MESSAGE_REWARD, points, message_count=count)
         await self.dao.flush()
         self.botlog.get_activity_points(points, total, MESSAGE_REWARD, recipient_user_id=self.user.id, achievement_tracked=True)
@@ -130,6 +132,7 @@ class ActivityLogic(ItemLogic):
 
     async def _credit_voice(self, minutes: int, points: int) -> AnswerActivityPoints:
         points, total = await self.change_activity_points(self.user, points, VOICE_REWARD)
+        await OrganQuestLogic(self.dao.session).record({self.user.id: points})
         await self.dao.flush()
         self.botlog.get_activity_points(points, total, VOICE_REWARD, recipient_user_id=self.user.id)
         await self._notify_activity_limit()

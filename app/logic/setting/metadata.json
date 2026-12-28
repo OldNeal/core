@@ -63,8 +63,9 @@
       "name": {
         "name": "Название склада",
         "group": "appearance",
-        "is_redact": false,
-        "is_hidden": true,
+        "emodzi": "🏷️",
+        "is_redact": true,
+        "is_hidden": false,
         "resettable": false,
         "min_length": 1,
         "max_length": 50
@@ -72,38 +73,42 @@
       "description": {
         "name": "Описание склада",
         "group": "appearance",
-        "is_redact": false,
-        "is_hidden": true,
-        "resettable": false,
+        "emodzi": "🪶",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
         "max_length": 1000
       },
       "view": {
         "name": "Просматривать склад",
         "group": "permission",
+        "emodzi": "👁️",
         "description": "Наибольший номер ранга с правом просмотра. Null наследует настройку организации.",
-        "is_redact": false,
-        "is_hidden": true,
-        "resettable": false,
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
         "min_value": 0,
         "max_value": 9
       },
       "deposit": {
         "name": "Класть предметы на склад",
         "group": "permission",
+        "emodzi": "📥",
         "description": "Наибольший номер ранга с правом внесения. Null наследует настройку организации.",
-        "is_redact": false,
-        "is_hidden": true,
-        "resettable": false,
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
         "min_value": 0,
         "max_value": 9
       },
       "withdraw": {
         "name": "Забирать предметы со склада",
         "group": "permission",
+        "emodzi": "📤",
         "description": "Наибольший номер ранга с правом изъятия. Null наследует настройку организации.",
-        "is_redact": false,
-        "is_hidden": true,
-        "resettable": false,
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
         "min_value": 0,
         "max_value": 9
       }
@@ -1040,6 +1045,17 @@
         "resettable": false,
         "min_value": 0,
         "max_value": 9
+      },
+      "quest_warehouse_id": {
+        "name": "Склад наград за квесты",
+        "group": "main",
+        "description": "ID склада для новых наград. При сбросе используется самый старый склад организации.",
+        "is_redact": true,
+        "is_hidden": false,
+        "resettable": true,
+        "min_value": 1,
+        "max_value": 2147483647,
+        "emodzi": "📦"
       },
       "warehouse_view": {
         "name": "Просматривать склады",

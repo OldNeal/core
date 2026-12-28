@@ -4,7 +4,7 @@ from app.logic.action_catalog import ACTIONS, ITEM_HANDLERS, Action, item_action
 from app.logic.activity import ACTIVITY_POINTS_TAG
 from app.logic.beyonder import BeyonderLogic
 from app.logic.buff import BuffEngine, status
-from app.logic.item import item_action_reason
+from app.logic.item import item_action_reason, special_action_reason
 from app.validate.api.action import ActionInfo, AnswerAbilityBuff, AnswerAction, QueryAction
 from app.validate.api.buff import BuffGrantInfo
 
@@ -61,6 +61,7 @@ class ActionLogic(BeyonderLogic):
                 reason = None if handler == 'send_notification' else item_action_reason(
                     stack, parameters, code, handler,
                 )
+                reason = reason or special_action_reason(user, handler, metadata)
                 actions.append(ActionInfo(
                     code=code, source='item', name=metadata.get('button_text') or sketch.name,
                     description=metadata.get('description') or '', available=reason is None, reason=reason,

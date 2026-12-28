@@ -7,7 +7,9 @@ from app.logic.setting.base import BaseSetting
 WAREHOUSE_PERMISSION_TAGS = frozenset({
     'warehouse_view', 'warehouse_deposit', 'warehouse_withdraw', 'warehouse_manage',
 })
-OWNER_MANAGED_PERMISSION_TAGS = WAREHOUSE_PERMISSION_TAGS | {'send_announcement', 'view_full_chronicle'}
+OWNER_MANAGED_PERMISSION_TAGS = WAREHOUSE_PERMISSION_TAGS | {
+    'send_announcement', 'view_full_chronicle', 'quest_warehouse_id',
+}
 
 class OrganSetting(BaseSetting):
     type = 'organ'
@@ -15,6 +17,9 @@ class OrganSetting(BaseSetting):
     MAX_RANK = 9
 
     hidden: bool = Field(default=False, json_schema_extra={'group': 'main'})
+    quest_warehouse_id: int | None = Field(
+        default=None, json_schema_extra={'group': 'main', 'resettable': True, 'value_format': 'quest_warehouse'},
+    )
     closen: bool = Field(default=False, json_schema_extra={'group': 'main'})
     start_rank: int = Field(default=9, json_schema_extra={'value_format': 'rank', 'group': 'main'})
     invitations_enabled: bool = Field(default=True, json_schema_extra={'group': 'main', 'resettable': True})
@@ -43,6 +48,13 @@ class OrganSetting(BaseSetting):
     warehouse_deposit: int = Field(default=0, json_schema_extra={'value_format': 'rank', 'group': 'permission', 'resettable': True})
     warehouse_withdraw: int = Field(default=0, json_schema_extra={'value_format': 'rank', 'group': 'permission', 'resettable': True})
     warehouse_manage: int = Field(default=0, json_schema_extra={'value_format': 'rank', 'group': 'permission', 'resettable': True})
+
+    @field_validator('quest_warehouse_id', mode='before')
+    @classmethod
+    def _validate_quest_warehouse(cls, value, info: ValidationInfo):
+        if value is not None and (type(value) is not int or not 1 <= value <= 2_147_483_647):
+            raise ParametrValidateError(parametr_tag=info.field_name, value=value, parametr_type='ID склада или null')
+        return value
 
     @field_validator('hidden', 'closen', 'invitations_enabled', 'applications_enabled', mode='before')
     @classmethod

@@ -280,6 +280,23 @@ def test_activity_reward_preview_respects_effects_without_consuming_uses(engine)
     asyncio.run(scenario())
 
 
+def test_seer_seal_charges_accumulate_without_multiplying_reward(engine):
+    async def scenario():
+        seal = BuffGrantInput(definition='seer_seal', scope='personal', target_id=1,
+                              source='item:12', magnitude=15, uses=1)
+        await engine.grant(seal, quantity=2)
+        await engine.grant(seal)
+
+        async def answer(effects):
+            return effects.get('seer_seal', 0), effects.keys()
+
+        for expected in (15, 15, 15, 0):
+            result = await engine._apply(1, 'question_answer', answer, None, None, None)
+            assert result == expected
+
+    asyncio.run(scenario())
+
+
 def test_answer_buff_and_debuff(engine, monkeypatch):
     async def scenario():
         await engine.grant(BuffGrantInput(definition='answer_reward', scope='personal', target_id=1, source='buff', uses=1))

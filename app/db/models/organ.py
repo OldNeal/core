@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, JSON, String, UniqueConstraint, inspect, text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -92,6 +92,32 @@ class WarehouseDB(Base):
     organ_id: Mapped[int] = mapped_column(ForeignKey('OrganDB.id', ondelete='CASCADE'), index=True)
     name: Mapped[str] = mapped_column(String(50))
     setting: Mapped[dict] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
+
+
+class OrganQuestWeekDB(Base):
+    week_start: Mapped[date] = mapped_column(unique=True)
+    code: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(20))
+    target: Mapped[int]
+    participants: Mapped[int]
+    reward: Mapped[int]
+
+
+class OrganQuestProgressDB(Base):
+    week_id: Mapped[int] = mapped_column(ForeignKey('OrganQuestWeekDB.id'))
+    # Keep the weekly result after the organization or its members leave.
+    organ_id: Mapped[int]
+    organ_name: Mapped[str] = mapped_column(String(50))
+    points: Mapped[int] = mapped_column(BigInteger, default=0)
+    completions: Mapped[int] = mapped_column(BigInteger, default=0)
+    progress: Mapped[int] = mapped_column(BigInteger, default=0)
+    contributions: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), 'postgresql'), default=dict)
+
+    __table_args__ = (
+        UniqueConstraint('week_id', 'organ_id', name='uq_organ_quest_progress_week_organ'),
+        Index('ix_organ_quest_progress_ranking', week_id, points.desc(), progress.desc(), 'organ_id'),
+    )
 
 
 class WarehouseAccessDB(Base):

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from app.logic.buff import BuffEngine
+from app.logic.buff_catalog import CATALOG
 from app.validate.api.buff import BuffGrantInput
 
 
@@ -25,7 +26,7 @@ class Action:
 _ACTION_HANDLERS = {'meditate', 'study_method_action', 'grant_buff'}
 ITEM_HANDLERS = {
     'restore_activity_limit', 'restore_question_limit', 'restore_llm_limit',
-    'send_notification', 'grant_buff', 'remove_buff',
+    'send_notification', 'grant_buff', 'remove_buff', 'reduce_madness',
     'set_mode', 'disable_mode',
 }
 _DEFAULT_CODES = {'meditate', 'study_method_action'}
@@ -48,9 +49,9 @@ def _ids(value, label, minimum, maximum=None):
     return value
 
 
-def _buff_settings(fields, source):
+def _buff_settings(fields, source, scope='personal'):
     buff = BuffGrantInput(
-        definition=fields['definition'], scope='personal', target_id=1, source=source,
+        definition=fields['definition'], scope=scope, target_id=1, source=source,
         magnitude=fields.get('magnitude'), duration_seconds=fields.get('duration_seconds'),
         uses=fields.get('uses'),
     )
@@ -76,7 +77,14 @@ def _item_actions(value, label):
                 raise ValueError(f'{label}.{code}: modes last until disabled')
             _buff_settings(metadata, 'item:catalog')
         if handler == 'grant_buff':
-            _buff_settings(metadata, 'item:catalog')
+            scope = metadata.get('scope', 'personal')
+            if scope not in ('personal', 'organization'):
+                raise ValueError(f'{label}.{code}: unsupported item scope')
+            buff = _buff_settings(metadata, 'item:catalog', scope)
+            if scope == 'organization' and (not buff.duration_seconds or CATALOG[buff.definition].kind != 'buff'):
+                raise ValueError(f'{label}.{code}: expected a timed organization buff')
+        if handler == 'reduce_madness' and metadata.get('allow_multiple') is not False:
+            raise ValueError(f'{label}.{code}: use one potion at a time')
         if handler == 'restore_activity_limit' and (type(metadata.get('points')) is not int or metadata['points'] <= 0):
             raise ValueError(f'{label}.{code}: points must be a positive integer')
     handlers = {meta.get('handler', code) for code, meta in actions.items()}

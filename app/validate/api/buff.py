@@ -31,6 +31,7 @@ class BuffGrantInput(BaseModel):
 class BuffSource(BaseModel):
     scope: Literal['personal', 'organization', 'chat', 'global', 'system']
     source: str
+    source_description: str | None = None
     bonus: str
     expires_at: datetime | None
     remaining_uses: int | None

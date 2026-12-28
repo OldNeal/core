@@ -19,6 +19,7 @@ class Conditions(ShopModel):
     paths: list[str] | None = None
     sequences: list[Annotated[int, Field(strict=True, ge=-1, le=9)]] | None = None
     organizations: list[Quantity] | None = None
+    organ_member: bool | None = None
     ranks: list[Annotated[int, Field(strict=True, ge=0)]] | None = None
     items: dict[str, Quantity] = Field(default_factory=dict)
     beyonder: bool | None = None
