@@ -43,6 +43,7 @@ class Settings:
     LLM_STREAM_MODEL = os.getenv('LLM_STREAM_MODEL') or None
     LLM_SIMILAR_MODEL = os.getenv('LLM_SIMILAR_MODEL') or None
     LLM_DECISION_MODEL = os.getenv('LLM_DECISION_MODEL') or 'jev-1.13'
+    LLM_ENABLED = os.getenv('LLM_ENABLED', 'true').strip().lower() in {'t', 'true', '1'}
     LLM_PROVIDER = os.getenv('LLM_PROVIDER', 'apinex').strip().lower()
     GROQ_API_KEY = os.getenv('GROQ_API_KEY')
     OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')

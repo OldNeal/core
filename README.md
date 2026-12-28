@@ -50,6 +50,8 @@ STARTUP_SCRIPT_ARGS='{"count_activity_points":{"apply":false}}'
 
 Аргумент `apply` по умолчанию равен `true`. Самостоятельный запуск: `python -m scripts.count_activity_points` для просмотра или `python -m scripts.count_activity_points --apply` для записи.
 
+Для отключения ИИ-модуля задайте `LLM_ENABLED=false` в окружении или `.env` Core и перезапустите Core. По умолчанию модуль включён (`LLM_ENABLED=true`); отключение действует на все обращения к моделям, в том числе из Telegram, Discord и проверки вопросов. Запросы к `/llm` вернут ошибку 425, лимит при этом не расходуется.
+
 Для обращения к OpenAI-совместимому API задайте `APINEX_API_KEY` в окружении или `.env`. Необязательные параметры `APINEX_BASE_URL` и `APINEX_MODEL` по умолчанию равны `https://api.apinex.bond/v1` и `free/glm-5.3-flash`. Обёртку можно использовать в асинхронном коде:
 
 ```python

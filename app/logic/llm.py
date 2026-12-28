@@ -44,6 +44,8 @@ class ChatMessage(TypedDict):
 class _LLMSingleClient:
     def __init__(self, api_key: str | None = None, base_url: str | None = None,
                  model: str | None = None, timeout: float = 60.0, *, provider: str | None = None):
+        if not settings.LLM_ENABLED:
+            raise LLMConfigurationException(message='ИИ-модуль отключён')
         provider = provider or settings.LLM_PROVIDER
         providers = {
             'apinex': (settings.APINEX_API_KEY, settings.APINEX_BASE_URL, settings.APINEX_MODEL),

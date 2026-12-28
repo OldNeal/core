@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 
 from config import settings
-from app.exception.llm import LLMDailyLimitException, LLMResponseException
+from app.exception.llm import LLMDailyLimitException, LLMConfigurationException, LLMResponseException
 from app.logic.llm import LLMClient
 from app.redis.store import store
 from app.redis.llm_quota import DAILY_LLM_LIMIT
@@ -13,6 +13,8 @@ class LLMLogic:
         self.user_id = user_id
 
     async def get_limit(self) -> AnswerLLMLimit:
+        if not settings.LLM_ENABLED:
+            raise LLMConfigurationException(message='ИИ-модуль отключён')
         if self.user_id is None:
             raise ValueError('user_id is required for LLM requests')
         if self.user_id in settings.admins:
@@ -23,6 +25,8 @@ class LLMLogic:
 
     @asynccontextmanager
     async def quota(self):
+        if not settings.LLM_ENABLED:
+            raise LLMConfigurationException(message='ИИ-модуль отключён')
         if self.user_id is None:
             raise ValueError('user_id is required for LLM requests')
         reservation = None
