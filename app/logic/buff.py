@@ -20,12 +20,26 @@ NEW_YEAR_EFFECTS = {
     'new_year_answer': ('question_answer', 50),
     'new_year_limit': ('activity_limit', 600),
 }
+NEW_YEAR_DISPLAY = {
+    'new_year_message': ('📬 Снежная переписка',
+                         'Увеличивает награду за каждое сообщение на 50% от базовой.',
+                         'За сообщение', '+{value:g} очков за сообщение'),
+    'new_year_voice': ('🥂 Праздничные посиделки',
+                       'Увеличивает награду за голосовую активность на 50% от базовой.',
+                       'За минуту голосовой активности', '+{value:g} очков за минуту'),
+    'new_year_answer': ('🔮 Морозное прозрение',
+                        'Увеличивает награду за правильный ответ на 50% от базовой.',
+                        'За правильный ответ', '+{value:g} очков за ответ'),
+    'new_year_limit': ('🧰 Новогодний резерв',
+                       'Увеличивает базовый суточный лимит наград за сообщения и голос на 50%.',
+                       'Суточный лимит активности', '+{value:g} очков к лимиту'),
+}
 for _key, (_action, _magnitude) in NEW_YEAR_EFFECTS.items():
+    _name, _description, _condition, _bonus_text = NEW_YEAR_DISPLAY[_key]
     CATALOG[_key] = BuffDefinition(
-        key=_key, name='🎄 Новогодний подарок',
-        description='Новогодний бонус к наградам и суточному лимиту активности.',
-        kind='buff', bonus='+{value:g} очков активности', action=_action,
-        condition='Новогодний бонус', system_source='new_year_2027',
+        key=_key, name=_name, description=_description,
+        kind='buff', bonus=_bonus_text, action=_action,
+        condition=_condition, system_source='new_year_2027',
         default_magnitude=_magnitude, scopes=('global',),
     )
 

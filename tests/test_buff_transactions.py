@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -46,6 +47,7 @@ class LocalSession:
 
 @pytest.fixture
 def engine(monkeypatch):
+    monkeypatch.setattr('app.logic.buff.now', lambda: datetime(2026, 12, 1, tzinfo=timezone.utc))
     database = create_engine('sqlite://')
     BuffGrantDB.__table__.create(database)
     BuffActionDB.__table__.create(database)

@@ -399,6 +399,8 @@ class NewsPaperLogic(BaseLogic):
         purpose = await self.check_reader(self.purpose_user_id, self.news_paper_id)
         await news_paper.awaitable_attrs.readers
         purpose_reader = news_paper.reader_user_ids.get(purpose.id)
+        if purpose_reader.rank == AUTHOR_RANK:
+            raise NewsPaperPermissioError()
         old_rank = purpose_reader.rank
         purpose_reader.rank = EDITOR_RANK if is_make else READER_RANK
         await self.dao.flush()
