@@ -354,8 +354,8 @@ class BuffEngine:
                     row.remaining_uses -= 1
         return result
 
-    async def activity_amount(self, user_id: int, action: str, base: int) -> int:
-        player = await self._context(user_id, None, None)
+    async def activity_amount(self, user_id: int, action: str, base: int, *, chat_id=None, server_id=None) -> int:
+        player = await self._context(user_id, chat_id, server_id)
         rows = await self.relevant(player)
         values, _ = self.aggregate(rows, {**player, 'action': action})
         return activity_effect_amount(base, values)

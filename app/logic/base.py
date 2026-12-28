@@ -46,7 +46,8 @@ class BaseLogic:
         )
         if user:
             if user.beyonder:
-                await user.beyonder.seq.path.awaitable_attrs.sequence_datas
+                if user.beyonder.seq is not None:
+                    await user.beyonder.seq.path.awaitable_attrs.sequence_datas
                 await user.beyonder.awaitable_attrs.ga
             elif is_raise_not_beyonder:
                 raise DontBeyonderException(purpose_user_id=self.purpose_user_id)

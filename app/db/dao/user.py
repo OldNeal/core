@@ -22,8 +22,10 @@ class UserDAO(BaseDAO[UserDB]):
             .returning(UserDB.id)
         )
         return await self.session.scalar(statement) is not None
+
+    load_beyonder_path = joinedload(model.beyonder).joinedload(BeyonderDB.seq).joinedload(SequenceDB.path).joinedload(PathDB.god)
     load = [
-        joinedload(model.beyonder).joinedload(BeyonderDB.seq).joinedload(SequenceDB.path).joinedload(PathDB.god),
+        load_beyonder_path,
         joinedload(model.achievement_metrics),
         selectinload(model.achievements),
         joinedload(model.achievement_wallet),
@@ -224,3 +226,16 @@ class UserDAO(BaseDAO[UserDB]):
             return record
         except SQLAlchemyError as e:
             raise
+
+    async def get_beyonders_by_sequence_paginated(self, sequence: int, page: int, per_page: int):
+        query = (
+            select(self.model)
+            .join(BeyonderDB)
+            .options(self.load_beyonder_path, joinedload(self.model.beyonder).joinedload(BeyonderDB.ga))
+            .order_by(self.model.id)
+        )
+        if sequence == -1:
+            query = query.where(BeyonderDB.ga_id.is_not(None))
+        else:
+            query = query.join(SequenceDB).where(BeyonderDB.ga_id.is_(None), SequenceDB.number == sequence)
+        return await self.paginate(query, page, per_page)

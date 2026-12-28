@@ -2,8 +2,9 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from app.db.dao.leaderboard import LEADERBOARD_SIZE
 from app.logic.achievement import MOSCOW
+from app.validate.api.beyonder import AnswerBeyonderInfo
 from app.logic.activity import ActivityLogic
-from app.validate.api.stats import AnswerAllStats, AnswerGlobalMetrics, AnswerLeaderboard, LeaderboardEntry, LeaderboardKind
+from app.validate.api.stats import AnswerAllStats, AnswerGlobalMetrics, AnswerLeaderboard, LeaderboardEntry, LeaderboardKind, AnswerSequenceBeyonders
 
 
 def _utc_midnight(day: date) -> datetime:
@@ -75,3 +76,13 @@ class StatsLogic(ActivityLogic):
                 board.personal = entry
                 board.gap = row.gap
         return board
+
+    async def sequence_beyonders(self, sequence: int, page: int, per_page: int) -> AnswerSequenceBeyonders:
+        users, count = await self.dao.user.get_beyonders_by_sequence_paginated(sequence, page, per_page)
+        beyonders = []
+        for user in users:
+            body = self.return_query_body(user)
+            beyonders.append(AnswerBeyonderInfo(user=body, purpose=body).to_query(user))
+        return AnswerSequenceBeyonders(
+            beyonders=beyonders, count=count, page=self.pagination(page, per_page, count),
+        )

@@ -79,7 +79,7 @@ class BeyonderLogic(ItemLogic):
                 if item.sketch.tag == ACTIVITY_POINTS_TAG
             )
         answer.activity_points = activity_points
-        if user.beyonder is not None:
+        if user.beyonder is not None and user.beyonder.seq is not None:
             paths = (
                 await self.dao.path.neighbor_paths(user.beyonder.seq.path.ga_id)
                 if user.beyonder.seq_number == 0

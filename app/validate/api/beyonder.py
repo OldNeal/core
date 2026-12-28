@@ -62,7 +62,7 @@ class AnswerBeyonderInfo(AnswerBody):
         if data:
             if data.beyonder:
                 self.beyonder = BeyonderInfo(
-                    path_name = data.beyonder.seq.path.god.name,
+                    path_name = data.beyonder.seq.path.god.name if data.beyonder.seq else None,
                     seq = data.beyonder.seq_number,
                     seq_name = data.beyonder.seq_name,
                     emodzi=data.beyonder.emodzi, 

@@ -15,3 +15,6 @@ class StatsService(BaseService):
 
     async def leaderboard(self, kind: LeaderboardKind):
         return await self.logic.leaderboard(kind)
+
+    async def sequence_beyonders(self, sequence: int, page: int, per_page: int):
+        return await self.logic.sequence_beyonders(sequence, page, per_page)

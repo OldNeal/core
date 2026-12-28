@@ -15,7 +15,9 @@ from app.logic.glicko2 import Rating, update_rating
 from app.logic.llm import LLMClient
 from app.exception.llm import LLMException, LLMResponseException
 from app.logic.achievement import AchievementLogic
-from app.logic.activity import ActivityLogic
+from app.logic.activity import ActivityLogic, MIN_ACTIVITY_POINTS_QUESTION
+from app.logic.buff import BuffEngine
+from app.logic.buff_catalog import ANSWER_REWARD_ACTION
 from app.logic.organ_quest import OrganQuestLogic
 from app.logging.achievement import QUESTION_AUTHOR_REWARD
 from app.validate.api.question import (
@@ -54,7 +56,7 @@ from app.exception.question import (
 MAX_DAILY_QUESTION_ANSWERS = 20
 QUESTION_AUTHOR_REWARD_PERCENT = 10
 QUESTION_AUTHOR_PAYOUT_THRESHOLD = 100
-QUESTION_MODERATOR_REWARD = 10
+QUESTION_MODERATOR_REWARD = 50
 QUESTION_MODERATOR_PAYOUT_THRESHOLD = 500
 
 class QuestionLogic(ActivityLogic):
@@ -85,13 +87,18 @@ class QuestionLogic(ActivityLogic):
         if taken_today >= MAX_DAILY_QUESTION_ANSWERS:
             raise QuestionDailyLimitException(max_daily_question_answers=MAX_DAILY_QUESTION_ANSWERS)
 
-    async def get_daily_question_limit(self):
+    async def get_daily_question_limit(self, *, chat_id=None, server_id=None):
         used, ttl = await self.store.question.get_daily_taken_questions_limit(self.user_id)
+        reward = await BuffEngine(self.dao.session).activity_amount(
+            self.user_id, ANSWER_REWARD_ACTION, MIN_ACTIVITY_POINTS_QUESTION,
+            chat_id=chat_id, server_id=server_id,
+        )
         return AnswerQuestionLimit(
             used=used,
             limit=MAX_DAILY_QUESTION_ANSWERS,
             remaining=max(0, MAX_DAILY_QUESTION_ANSWERS - used),
             ttl=ttl,
+            correct_answer_reward=reward,
         )
 
     @staticmethod

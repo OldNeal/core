@@ -208,7 +208,11 @@ async def question_user_statistics(
 
 @question_router.get('/limit', response_model=AnswerQuestionLimit)
 async def question_limit(
+    request: Request,
     user_id: UserId,
+    server_id: int | None = Header(default=None, convert_underscores=False, gt=0, le=2_147_483_647),
     session=Depends(get_session()),
 ):
-    return await QuestionService(session, user_id=user_id).get_daily_question_limit()
+    return await QuestionService(session, user_id=user_id).get_daily_question_limit(
+        chat_id=getattr(request.state, 'chat_id', None), server_id=server_id,
+    )

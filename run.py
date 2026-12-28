@@ -36,7 +36,7 @@ class CoreAPI(FastAPI):
                 if method in path:
                     operation = path[method]
                     operation.pop('description', None)
-                    if operation.get('operationId') == 'stats_leaderboard':
+                    if operation.get('operationId') in {'stats_leaderboard', 'stats_sequence_beyonders'}:
                         # The request validation handler returns the documented 400 response.
                         operation['responses'].pop('422', None)
         return schema

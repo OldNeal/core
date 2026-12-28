@@ -3,12 +3,39 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from app.api.endpoints.question import question_delete, question_hide
+from app.api.endpoints.question import question_delete, question_hide, question_limit
 from app.exception.base import PermissionException
 from app.logic.question import QuestionLogic
+from app.logic.activity import MIN_ACTIVITY_POINTS_QUESTION
+from app.service.question import QuestionService
 
 
 class QuestionManagementTests(unittest.IsolatedAsyncioTestCase):
+    async def test_limit_route_passes_context_through_service(self):
+        service = QuestionService.__new__(QuestionService)
+        service.logic = SimpleNamespace(get_daily_question_limit=AsyncMock(return_value={'ok': True}))
+        request = SimpleNamespace(state=SimpleNamespace(chat_id=42))
+        with patch('app.api.endpoints.question.QuestionService', return_value=service):
+            result = await question_limit(request=request, user_id=1, server_id=None, session='session')
+        self.assertEqual(result, {'ok': True})
+        service.logic.get_daily_question_limit.assert_awaited_once_with(chat_id=42, server_id=None)
+
+    async def test_daily_limit_includes_correct_answer_reward(self):
+        logic = QuestionLogic.__new__(QuestionLogic)
+        logic.user_id = 1
+        logic.store = SimpleNamespace(question=SimpleNamespace(
+            get_daily_taken_questions_limit=AsyncMock(return_value=(3, 60)),
+        ))
+        logic.dao = SimpleNamespace(session='session')
+        with patch('app.logic.question.BuffEngine') as engine:
+            engine.return_value.activity_amount = AsyncMock(return_value=125)
+            result = await logic.get_daily_question_limit(chat_id=42)
+            engine.return_value.activity_amount.assert_awaited_once_with(
+                1, 'question_answer', MIN_ACTIVITY_POINTS_QUESTION, chat_id=42, server_id=None,
+            )
+        self.assertEqual(result.correct_answer_reward, 125)
+        self.assertEqual((result.used, result.remaining, result.ttl), (3, 17, 60))
+
     def make_logic(self, *, author=True, admin=False):
         logic = QuestionLogic.__new__(QuestionLogic)
         logic.user_id = 1

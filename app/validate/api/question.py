@@ -130,3 +130,4 @@ class AnswerQuestionLimit(AnswerBaseBody):
     limit: int = 0
     remaining: int = 0
     ttl: int = 0
+    correct_answer_reward: int = 0

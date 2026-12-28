@@ -72,5 +72,5 @@ class QuestionService(BaseService):
     async def user_answer_statistics(self):
         return await self.logic.user_answer_statistics()
 
-    async def get_daily_question_limit(self):
-        return await self.logic.get_daily_question_limit()
+    async def get_daily_question_limit(self, *, chat_id=None, server_id=None):
+        return await self.logic.get_daily_question_limit(chat_id=chat_id, server_id=server_id)

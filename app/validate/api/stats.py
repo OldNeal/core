@@ -1,7 +1,8 @@
 from datetime import date
 from typing import Literal
 
-from app.validate.api.base import AnswerBaseBody, BaseAPIValidate
+from app.validate.api.base import AnswerBaseBody, BaseAPIValidate, Page
+from app.validate.api.beyonder import AnswerBeyonderInfo
 
 
 LeaderboardKind = Literal[
@@ -58,3 +59,9 @@ class AnswerGlobalMetrics(AnswerBaseBody):
     longest_answer_streak: int
     longest_activity_streak: int
     achievement_points_earned: int
+
+
+class AnswerSequenceBeyonders(AnswerBaseBody):
+    beyonders: list[AnswerBeyonderInfo]
+    count: int
+    page: Page

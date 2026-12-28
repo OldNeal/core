@@ -9,6 +9,20 @@ from app.logic.buff import BuffEngine
 
 
 class ActivityBuffTests(unittest.IsolatedAsyncioTestCase):
+    async def test_question_reward_preview_applies_effects_without_consuming_uses(self):
+        engine = BuffEngine(object())
+        player = {'user_id': 1, 'organ_id': None, 'chat_id': 42, 'server_id': None, 'sequence': None}
+        engine._context = AsyncMock(return_value=player)
+        buff = SimpleNamespace(id=1, definition='answer_reward', scope='personal', target_id=1,
+                               source='test', magnitude=30, remaining_uses=1)
+        debuff = SimpleNamespace(id=2, definition='answer_penalty', scope='personal', target_id=1,
+                                 source='test', magnitude=10, remaining_uses=1)
+        engine.relevant = AsyncMock(return_value=[buff, debuff])
+        self.assertEqual(await engine.activity_amount(1, 'question_answer', 100, chat_id=42), 120)
+        engine._context.assert_awaited_once_with(1, 42, None)
+        engine.relevant.assert_awaited_once_with(player)
+        self.assertEqual((buff.remaining_uses, debuff.remaining_uses), (1, 1))
+
     async def test_new_year_schedule_and_effects(self):
         engine = BuffEngine(object())
         engine.dao.relevant = AsyncMock(return_value=[])
