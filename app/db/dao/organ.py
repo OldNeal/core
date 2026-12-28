@@ -35,18 +35,25 @@ class OrganDAO(BaseDAO[OrganDB]):
 
     async def search_by_name_paginated(
         self,
-        name: str,
+        name: str | None,
         page: int | None = None,
         per_page: int = 5,
+        *,
+        applications_only: bool = False,
     ):
-        query = (
-            select(self.model)
-            .where(or_(*[
+        query = select(self.model).order_by(self.model.id)
+        if name is not None:
+            query = query.where(or_(*[
                 func.lower(self.model.name).contains(f'%{term}%')
                 for term in name.lower().split(' ')
             ]))
-            .order_by(self.model.id)
-        )
+        if applications_only:
+            setting = self.model._setting
+            query = query.where(
+                setting['closen'].as_boolean().is_(True),
+                setting['hidden'].as_boolean().is_not(True),
+                setting['applications_enabled'].as_boolean().is_not(False),
+            )
         if self.load:
             query = query.options(*self.load)
         return await self.paginate(query, page, per_page)

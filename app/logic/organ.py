@@ -344,8 +344,12 @@ class OrganLogic(BaseLogic):
             description=organ.description
         )
 
-    async def search(self, name: str, page: int | None = None, per_page: int = 5):
-        organs, count = await self.dao.organ.search_by_name_paginated(name, page, per_page)
+    async def search(
+        self, name: str | None, page: int | None = None, per_page: int = 5, *, applications_only: bool = False,
+    ):
+        organs, count = await self.dao.organ.search_by_name_paginated(
+            name, page, per_page, applications_only=applications_only,
+        )
         return AnswerAllOrganInfo(
             search_value=name,
             organs=await self.return_organs_info(organs),
@@ -353,13 +357,8 @@ class OrganLogic(BaseLogic):
             count=count,
         )
 
-    async def list(self, page: int | None = None, per_page: int = 5):
-        organs, count = await self.dao.organ.find_all_paginated(page=page, per_page=per_page)
-        return AnswerAllOrganInfo(
-            organs=await self.return_organs_info(organs),
-            page=self.pagination(page, per_page, count),
-            count=count,
-        )
+    async def list(self, page: int | None = None, per_page: int = 5, *, applications_only: bool = False):
+        return await self.search(None, page, per_page, applications_only=applications_only)
 
     async def organ_top_members(self, page: int | None = None, per_page: int = 5):
         organs, count = await self.dao.organ.top_by_members_paginated(page, per_page)

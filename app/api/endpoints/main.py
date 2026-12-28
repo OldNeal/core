@@ -195,19 +195,21 @@ async def user_search(
                    name: str | None = Query(None),
                    page: int | None = Query(None, ge=0),
                    per_page: int = Query(5, ge=1),
+                   without_organ: bool = False,
                    session = Depends(get_session())
                    ):
     return await MainService(session).search_users(
-        purpose_user_id, tg_id, username, name, page, per_page, ds_id=ds_id,
+        purpose_user_id, tg_id, username, name, page, per_page, ds_id=ds_id, without_organ=without_organ,
     )
 
 @main_router.get('/user/list', response_model=AnswerUsersBody)
 async def user_list(
                    page: int | None = Query(None, ge=0),
                    per_page: int = Query(5, ge=1),
+                   without_organ: bool = False,
                    session = Depends(get_session())
                    ):
-    return await MainService(session).list_users(page, per_page)
+    return await MainService(session).list_users(page, per_page, without_organ=without_organ)
 
 @main_router.patch('/user/delete', response_model=AnswerUserBody)
 async def user_delete(

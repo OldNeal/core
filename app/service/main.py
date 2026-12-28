@@ -63,17 +63,20 @@ class MainService(BaseService):
         per_page: int = 5,
         *,
         ds_id: int | None = None,
+        without_organ: bool = False,
     ):
         return await self.logic.search_users(
-            user_id, tg_id, username, name, page, per_page, ds_id=ds_id,
+            user_id, tg_id, username, name, page, per_page, ds_id=ds_id, without_organ=without_organ,
         )
 
     async def list_users(
         self,
         page: int | None = None,
         per_page: int = 5,
-        ):
-        return await self.logic.list_users(page, per_page)
+        *,
+        without_organ: bool = False,
+    ):
+        return await self.logic.list_users(page, per_page, without_organ=without_organ)
 
     async def delete_user(self, user_id: int):
         return await self.logic.delete_user(user_id)

@@ -298,6 +298,7 @@ class MainLogic(BaseLogic):
         per_page: int = 5,
         *,
         ds_id: int | None = None,
+        without_organ: bool = False,
     ):
         if (
             user_id is None
@@ -315,6 +316,7 @@ class MainLogic(BaseLogic):
             page,
             per_page,
             ds_id=ds_id,
+            without_organ=without_organ,
         )
         return AnswerUsersBody(
             search_value=self.check_is_not_none(user_id, tg_id, ds_id, username, name),
@@ -327,8 +329,12 @@ class MainLogic(BaseLogic):
         self,
         page: int | None = None,
         per_page: int = 5,
-        ):
-        users, count = await self.dao.user.search_users_paginated(page=page, per_page=per_page)
+        *,
+        without_organ: bool = False,
+    ):
+        users, count = await self.dao.user.search_users_paginated(
+            page=page, per_page=per_page, without_organ=without_organ,
+        )
         return AnswerUsersBody(
             users=[self.return_query_body(user) for user in users],
             count=count,

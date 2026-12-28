@@ -184,8 +184,9 @@ async def organ_search(
     session: Session,
     page: Annotated[int | None, Query(ge=0)] = None,
     per_page: Annotated[int, Query(ge=1)] = 5,
+    applications_only: bool = False,
 ) -> AnswerAllOrganInfo:
-    return await OrganService(session).search(name, page, per_page)
+    return await OrganService(session).search(name, page, per_page, applications_only=applications_only)
 
 
 @organ_router.post('/info', response_model=AnswerOrganInfo)
@@ -230,8 +231,9 @@ async def organ_list(
     session: Session,
     page: Annotated[int | None, Query(ge=0)] = None,
     per_page: Annotated[int, Query(ge=1)] = 5,
+    applications_only: bool = False,
 ) -> AnswerAllOrganInfo:
-    return await OrganService(session).list(page, per_page)
+    return await OrganService(session).list(page, per_page, applications_only=applications_only)
 
 
 @organ_router.get('/top/members', response_model=AnswerAllOrganInfo)

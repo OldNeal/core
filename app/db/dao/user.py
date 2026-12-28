@@ -89,12 +89,12 @@ class UserDAO(BaseDAO[UserDB]):
         per_page: int = 5,
         *,
         ds_id: int | None = None,
+        without_organ: bool = False,
     ):
-        return await self.paginate(
-            self._search_users_query(user_id, tg_id, username, name, ds_id=ds_id),
-            page,
-            per_page,
-        )
+        query = self._search_users_query(user_id, tg_id, username, name, ds_id=ds_id)
+        if without_organ:
+            query = query.where(~self.model.member.has())
+        return await self.paginate(query, page, per_page)
 
     async def query_by_user_id(self, user_id: int, *, populate_existing: bool = False):
         return await self.find_one_or_none({'id': user_id}, populate_existing=populate_existing)

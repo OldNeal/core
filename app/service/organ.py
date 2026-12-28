@@ -71,11 +71,13 @@ class OrganService(BaseService):
     async def restore_chronicle(self) -> OrganChronicleRestoreResult:
         return await self.logic.restore_chronicle()
     
-    async def search(self, name: str, page: int | None = None, per_page: int = 5):
-        return await self.logic.search(name, page, per_page)
+    async def search(
+        self, name: str, page: int | None = None, per_page: int = 5, *, applications_only: bool = False,
+    ):
+        return await self.logic.search(name, page, per_page, applications_only=applications_only)
 
-    async def list(self, page: int | None = None, per_page: int = 5):
-        return await self.logic.list(page, per_page)
+    async def list(self, page: int | None = None, per_page: int = 5, *, applications_only: bool = False):
+        return await self.logic.list(page, per_page, applications_only=applications_only)
     
     async def organ_top_members(self, page: int | None = None, per_page: int = 5):
         return await self.logic.organ_top_members(page, per_page)
