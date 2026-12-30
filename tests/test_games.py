@@ -97,6 +97,20 @@ class GameApiTests(unittest.IsolatedAsyncioTestCase):
         other = await self.client.post('sessions', json=initial | {'chat_id': -7})
         self.assertEqual(other.json()['state'], initial['state'])
 
+    async def test_bunker_inherits_only_bunker_settings(self):
+        initial = self.initial | {
+            'game': 'bunker',
+            'state': {'status': 'lobby', 'phase_started': 100, 'config': {'lobby_seconds': 180}},
+        }
+        first = (await self.client.post('sessions', json=initial)).json()
+        state = {'status': 'finished', 'config': {'lobby_seconds': 60, 'secret_vote': True}}
+        await self.client.put(f"sessions/{first['id']}", json={'version': 1, 'state': state})
+        mafia = await self.client.post('sessions', json=initial | {'game': 'mafia'})
+        self.assertEqual(mafia.json()['state'], initial['state'])
+        bunker = await self.client.post('sessions', json=initial | {'thread_id': 2})
+        self.assertEqual(bunker.json()['state']['config'], state['config'])
+        self.assertEqual(bunker.json()['state']['deadline'], 160)
+
     async def test_snapshot_failure_rolls_back_session(self):
         with patch('app.db.dao.game.GameDAO.save_snapshot', side_effect=RuntimeError('snapshot')):
             with self.assertRaises(RuntimeError):

@@ -28,8 +28,8 @@ class GameLogic(BaseLogic):
             raise GameSessionNotFoundError()
         return GameSession.model_validate(row)
 
-    async def _mafia_state(self, chat_id: int, state: dict) -> dict:
-        previous = await self.dao.game.latest_config(chat_id, 'mafia')
+    async def _inherit_config(self, chat_id: int, game: str, state: dict) -> dict:
+        previous = await self.dao.game.latest_config(chat_id, game)
         if not isinstance(previous, dict):
             return state
         config = state['config'] | previous
@@ -41,8 +41,8 @@ class GameLogic(BaseLogic):
 
     async def create_session(self, query: GameSessionCreate) -> GameSession:
         state = query.state
-        if query.game == 'mafia' and isinstance(state.get('config'), dict):
-            state = await self._mafia_state(query.chat_id, state)
+        if query.game in ('mafia', 'bunker') and isinstance(state.get('config'), dict):
+            state = await self._inherit_config(query.chat_id, query.game, state)
         row = await self.dao.game.create_session(
             query.chat_id, query.thread_id, query.game, state,
             active=state.get('status') not in ('finished', 'cancelled'),
