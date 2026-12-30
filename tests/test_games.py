@@ -1,5 +1,4 @@
 import unittest
-from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -12,7 +11,6 @@ from app.db.models.game import GameSessionDB, GameSnapshotDB
 from run import app
 
 
-@unittest.skipUnless(find_spec('aiosqlite'), 'Для тестовой базы нужен aiosqlite')
 class GameApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         engine = create_async_engine('sqlite+aiosqlite://')
@@ -59,14 +57,43 @@ class GameApiTests(unittest.IsolatedAsyncioTestCase):
             history = (await session.execute(query)).all()
         self.assertEqual(history, [(1, self.initial['state']), (2, state), (3, finished)])
 
+    async def test_active_sessions_across_pages(self):
+        for thread_id in range(3):
+            created = await self.client.post('sessions', json=self.initial | {'thread_id': thread_id})
+            self.assertEqual(created.status_code, 200)
+        first = (await self.client.get('sessions', params={'per_page': 1})).json()
+        self.assertEqual([row['thread_id'] for row in first], [0])
+        finished = await self.client.put(
+            f"sessions/{first[0]['id']}", json={'version': 1, 'state': {'status': 'finished'}},
+        )
+        self.assertEqual(finished.status_code, 200)
+        remaining = await self.client.get('sessions', params={'after_id': first[0]['id']})
+        self.assertEqual([row['thread_id'] for row in remaining.json()], [1, 2])
+        for size in (0, 101):
+            response = await self.client.get('sessions', params={'per_page': size})
+            self.assertEqual(response.status_code, 400)
+
     async def test_mafia_config_inherited_only_within_chat(self):
-        initial = self.initial | {'game': 'mafia', 'state': {'status': 'lobby', 'phase_started': 100, 'deadline': 280, 'config': {'night_seconds': 120, 'lobby_seconds': 180}}}
+        initial = self.initial | {
+            'game': 'mafia',
+            'state': {
+                'status': 'lobby', 'phase_started': 100, 'deadline': 280,
+                'config': {'night_seconds': 120, 'lobby_seconds': 180},
+            },
+        }
         first = (await self.client.post('sessions', json=initial)).json()
         state = {'status': 'finished', 'config': {'night_seconds': 65, 'lobby_seconds': 90}, 'players': {'42': {}}}
         await self.client.put(f"sessions/{first['id']}", json={'version': 1, 'state': state})
+        for invalid in (None, '100', True):
+            bad_state = initial['state'] | {'phase_started': invalid}
+            response = await self.client.post('sessions', json=initial | {'state': bad_state})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('phase_started', response.text)
         next_game = await self.client.post('sessions', json=initial | {'thread_id': 9})
-        self.assertEqual(next_game.json()['state'], {'status': 'lobby', 'phase_started': 100, 'deadline': 190,
-                                               'config': {'night_seconds': 65, 'lobby_seconds': 90}})
+        self.assertEqual(next_game.json()['state'], {
+            'status': 'lobby', 'phase_started': 100, 'deadline': 190,
+            'config': {'night_seconds': 65, 'lobby_seconds': 90},
+        })
         other = await self.client.post('sessions', json=initial | {'chat_id': -7})
         self.assertEqual(other.json()['state'], initial['state'])
 

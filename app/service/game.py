@@ -21,8 +21,8 @@ class GameService(BaseService):
     async def account(self, tg_id: int) -> GameAccount:
         return await self.logic.account(tg_id)
 
-    async def active_sessions(self) -> list[GameSession]:
-        return await self.logic.active_sessions()
+    async def active_sessions(self, after_id: int, per_page: int) -> list[GameSession]:
+        return await self.logic.active_sessions(after_id, per_page)
 
     async def get_session(self, session_id: int) -> GameSession:
         return await self.logic.get_session(session_id)

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.depends.session import get_session
@@ -33,9 +33,13 @@ async def game_heartbeat(query: GameHeartbeat) -> GameHeartbeatResult:
     return await GameService.heartbeat(query)
 
 
-@game_router.get('/sessions')
-async def game_sessions(session: ReadSession) -> list[GameSession]:
-    return await GameService(session).active_sessions()
+@game_router.get('/sessions', response_model=list[GameSession])
+async def game_sessions(
+    session: ReadSession,
+    after_id: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    per_page: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> list[GameSession]:
+    return await GameService(session).active_sessions(after_id, per_page)
 
 
 @game_router.post('/sessions', responses={409: GAME_ERRORS[409]})

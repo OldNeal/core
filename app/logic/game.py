@@ -18,8 +18,9 @@ class GameLogic(BaseLogic):
             raise PermissionException()
         return GameAccount(id=user.id)
 
-    async def active_sessions(self) -> list[GameSession]:
-        return [GameSession.model_validate(row) for row in await self.dao.game.active_sessions()]
+    async def active_sessions(self, after_id: int, per_page: int) -> list[GameSession]:
+        rows = await self.dao.game.active_sessions(after_id, per_page)
+        return [GameSession.model_validate(row) for row in rows]
 
     async def get_session(self, session_id: int) -> GameSession:
         row = await self.dao.game.find_one_or_none_by_id(session_id)
@@ -27,10 +28,24 @@ class GameLogic(BaseLogic):
             raise GameSessionNotFoundError()
         return GameSession.model_validate(row)
 
+    async def _mafia_state(self, chat_id: int, state: dict) -> dict:
+        previous = await self.dao.game.latest_config(chat_id, 'mafia')
+        if not isinstance(previous, dict):
+            return state
+        config = state['config'] | previous
+        state = {**state, 'config': config}
+        seconds = config.get('lobby_seconds')
+        if state.get('status') == 'lobby' and type(seconds) is int and 'phase_started' in state:
+            state['deadline'] = state['phase_started'] + seconds
+        return state
+
     async def create_session(self, query: GameSessionCreate) -> GameSession:
+        state = query.state
+        if query.game == 'mafia' and isinstance(state.get('config'), dict):
+            state = await self._mafia_state(query.chat_id, state)
         row = await self.dao.game.create_session(
-            query.chat_id, query.thread_id, query.game, query.state,
-            active=query.state.get('status') not in ('finished', 'cancelled'),
+            query.chat_id, query.thread_id, query.game, state,
+            active=state.get('status') not in ('finished', 'cancelled'),
         )
         if row is None:
             raise GameSessionConflictError()

@@ -8,25 +8,32 @@ from app.db.models.game import GameSessionDB, GameSnapshotDB
 class GameDAO(BaseDAO[GameSessionDB]):
     model = GameSessionDB
 
-    async def active_sessions(self) -> list[GameSessionDB]:
-        query = select(self.model).where(self.model.active).order_by(self.model.id)
+    async def active_sessions(self, after_id: int, per_page: int) -> list[GameSessionDB]:
+        query = (
+            select(self.model)
+            .where(self.model.active, self.model.id > after_id)
+            .order_by(self.model.id)
+            .limit(per_page)
+        )
         return list(await self.session.scalars(query))
+
+    async def latest_config(self, chat_id: int, game: str) -> dict | None:
+        config = self.model.state['config']
+        return await self.session.scalar(
+            select(config)
+            .where(
+                self.model.chat_id == chat_id,
+                self.model.game == game,
+                self.model.active.is_(False),
+                config.is_not(None),
+            )
+            .order_by(self.model.id.desc())
+            .limit(1)
+        )
 
     async def create_session(
         self, chat_id: int, thread_id: int, game: str, state: dict, active: bool,
     ) -> GameSessionDB | None:
-        if game == 'mafia' and isinstance(state.get('config'), dict):
-            previous = await self.session.scalar(
-                select(self.model.state['config'])
-                .where(self.model.chat_id == chat_id, self.model.game == game,
-                       self.model.active.is_(False), self.model.state['config'].is_not(None))
-                .order_by(self.model.id.desc()).limit(1)
-            )
-            if isinstance(previous, dict):
-                state = {**state, 'config': state['config'] | previous}
-                seconds = state['config'].get('lobby_seconds')
-                if state.get('status') == 'lobby' and type(seconds) is int and 'phase_started' in state:
-                    state['deadline'] = state['phase_started'] + seconds
         query = (
             insert(self.model)
             .values(chat_id=chat_id, thread_id=thread_id, game=game, state=state, active=active, version=1)
