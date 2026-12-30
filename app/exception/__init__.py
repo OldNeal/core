@@ -50,11 +50,16 @@ from .organ import (
     OrganInvitationsDisabledError,
 )
 from .logs import DontLogFileException, DontHavePermissionException, DontExistCategoryException
+from .game import GameAccountNotFoundError, GameSessionNotFoundError, GameSessionConflictError, GameVersionConflictError
 from .newspaper import ExistNewsPaperError, ReaderError, AlreadyReaderError, NewsPaperPermissioError, NewsPaperHasOtherReadersError
 from .setting import ParametrValidateError, ParametrExistError, RankValidateError, ChoisesValidateError
 from .llm import LLMDailyLimitException, LLMConfigurationException, LLMRequestException, LLMResponseException
 
 exceptions: list[type[BaseException]] = [
+    GameAccountNotFoundError,
+    GameSessionNotFoundError,
+    GameSessionConflictError,
+    GameVersionConflictError,
     LLMDailyLimitException,
     LLMConfigurationException,
     LLMRequestException,
