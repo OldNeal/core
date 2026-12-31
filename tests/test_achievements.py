@@ -234,7 +234,7 @@ class AchievementTests(unittest.IsolatedAsyncioTestCase):
             async with httpx.AsyncClient(
                 transport=transport, base_url='http://test', headers={'user_id': str(self.user_id)},
             ) as client:
-                self.assertEqual(len((await client.get('/achievements/catalog')).json()), 50)
+                self.assertEqual(len((await client.get('/achievements/catalog')).json()), 51)
                 for codes in (['messages_1', 'messages_2'], ['messages_2', 'messages_1']):
                     response = await client.put('/achievements/showcase', json={'codes': codes})
                     self.assertEqual(response.status_code, 200, response.text)

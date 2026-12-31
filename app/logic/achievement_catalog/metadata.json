@@ -675,6 +675,17 @@
   },
   "history_achievements": [
     {
+      "code": "new_year_2027",
+      "name": "Первый рассвет 2027",
+      "description": "Встретьте 2027 год вместе с OldNeal.",
+      "rarity": "rare",
+      "emodzi": "🎆",
+      "additional_rewards": [
+        {"item_tag": "snow_globe_2027", "quantity": 1},
+        {"item_tag": "activity_point", "quantity": 2027}
+      ]
+    },
+    {
       "code": "first_zero",
       "name": "Становление богом",
       "description": "Впервые достигните нулевой последовательности.",

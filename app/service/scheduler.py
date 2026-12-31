@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -7,6 +8,7 @@ from app.db.dao.models import DAO
 from app.db.decor import get_dao
 from app.logic.organ_quest import MOSCOW, OrganQuestLogic, current_week
 from app.service.beyonder_madness import catch_up_madness, restore_madness_effects
+from app.service.new_year import MIDNIGHT, pay_new_year
 from app.service.weekly_leaderboard import pay_last_week
 
 
@@ -27,6 +29,10 @@ class CoreScheduler:
             await job()
         finally:
             self.active.discard(task)
+
+    async def finish_new_year(self) -> None:
+        await pay_new_year()
+        self.scheduler.remove_job('core_new_year_2027')
 
     async def start(self) -> None:
         await restore_madness_effects()
@@ -62,6 +68,13 @@ class CoreScheduler:
             self.run, args=[pay_last_week], trigger='interval', minutes=1,
             id='core_weekly_leaderboard', replace_existing=True,
             max_instances=1, coalesce=True,
+        )
+        # Start at midnight, catch up after downtime and retry interrupted payouts.
+        self.scheduler.add_job(
+            self.run, args=[self.finish_new_year], trigger='interval', minutes=1,
+            next_run_time=max(MIDNIGHT, datetime.now(MOSCOW)), timezone=MOSCOW,
+            id='core_new_year_2027', replace_existing=True, max_instances=1,
+            coalesce=True, misfire_grace_time=None,
         )
         # Register the Monday trigger before the startup check in case midnight falls between them.
         self.scheduler.start(paused=True)
