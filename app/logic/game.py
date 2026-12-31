@@ -41,7 +41,7 @@ class GameLogic(BaseLogic):
 
     async def create_session(self, query: GameSessionCreate) -> GameSession:
         state = query.state
-        if query.game in ('mafia', 'bunker', 'spy') and isinstance(state.get('config'), dict):
+        if query.game in ('mafia', 'bunker', 'spy', 'crocodile', 'whoami') and isinstance(state.get('config'), dict):
             state = await self._inherit_config(query.chat_id, query.game, state)
         row = await self.dao.game.create_session(
             query.chat_id, query.thread_id, query.game, state,

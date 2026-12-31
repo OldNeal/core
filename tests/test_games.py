@@ -125,6 +125,18 @@ class GameApiTests(unittest.IsolatedAsyncioTestCase):
         next_game = await self.client.post('sessions', json=initial | {'thread_id': 2})
         self.assertEqual(next_game.json()['state'], initial['state'] | {'config': state['config'], 'deadline': 175})
 
+    async def test_word_games_in_adjacent_topics_and_inherited_rules(self):
+        initial = self.initial | {'game': 'crocodile', 'state': {'status': 'lobby', 'config': {'score_limit': 5}}}
+        first = (await self.client.post('sessions', json=initial)).json()
+        other = initial | {'game': 'whoami'}
+        self.assertEqual((await self.client.post('sessions', json=other)).status_code, 409)
+        second = (await self.client.post('sessions', json=other | {'thread_id': 9})).json()
+        for row, limit in ((first, 8), (second, 3)):
+            state = {'status': 'finished', 'config': {'score_limit': limit}, 'word': 'secret'}
+            await self.client.put(f"sessions/{row['id']}", json={'version': 1, 'state': state})
+            next_game = await self.client.post('sessions', json=initial | {'game': row['game'], 'thread_id': row['thread_id']})
+            self.assertEqual(next_game.json()['state'], {'status': 'lobby', 'config': state['config']})
+
     async def test_snapshot_failure_rolls_back_session(self):
         with patch('app.db.dao.game.GameDAO.save_snapshot', side_effect=RuntimeError('snapshot')):
             with self.assertRaises(RuntimeError):
